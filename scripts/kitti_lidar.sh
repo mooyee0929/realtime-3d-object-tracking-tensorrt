@@ -17,11 +17,17 @@ export KITTI_ROOT="${KITTI_ROOT:-/scratch/cse584f26_class_root/cse584f26_class/f
 LOCAL="${TMPDIR:-/tmp}/rt3d_lidar_${SLURM_JOB_ID:-local}"
 mkdir -p "$LOCAL" results/kitti
 TRAIN_DIR="$KITTI_ROOT/training"
-# Refuse partial downloads: every sequence needs one scan per image.
+# Refuse partial downloads (one scan per image), unless the downloader marked the copy complete
+# ($KITTI_ROOT/../VELODYNE_READY): then a few missing scans are only reported (lift_eval and
+# track_dets count them and fall back to the camera).
+READY="$KITTI_ROOT/../VELODYNE_READY"
 for d in "$TRAIN_DIR"/image_02/*/; do
   s="$(basename "$d")"
   ni=$(ls "$d" | wc -l); nv=$(ls "$TRAIN_DIR/velodyne/$s" 2>/dev/null | wc -l)
-  [ "$ni" = "$nv" ] || { echo "velodyne/$s has $nv scans for $ni images: incomplete"; exit 1; }
+  if [ "$ni" != "$nv" ]; then
+    echo "velodyne/$s has $nv scans for $ni images"
+    [ -e "$READY" ] || { echo "no $READY: download incomplete"; exit 1; }
+  fi
 done
 
 cmake -S . -B build-lidar -DCMAKE_BUILD_TYPE=Release -DRT3D_BUILD_TESTS=OFF >/dev/null
