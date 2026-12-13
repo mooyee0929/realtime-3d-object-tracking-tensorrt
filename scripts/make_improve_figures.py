@@ -28,6 +28,10 @@ I = R / "improve"
 BINS = ["0-20m", "20-40m", "40-80m"]
 DEPTH = {"sgbm": "SGBM stereo (OpenCV)", "gm_sceneflow": "GMStereo, Scene Flow weights",
          "gm_kitti15": "GMStereo, KITTI 2015 weights", "dav2_small": "Depth Anything V2 metric (S)"}
+# GMStereo's KITTI 2015 weights were fine-tuned on frames that are pixel-identical to frames of
+# the tracking validation sequences (results/improve/kitti15_overlap.json): reported, flagged,
+# never used for a headline number or chart.
+LEAKED = {"gm_kitti15"}
 GPUS = {"tesla_v100_pcie_16gb": "V100", "nvidia_a100_80gb_pcie": "A100 MIG 3g.40gb"}
 
 
@@ -60,8 +64,9 @@ def lifting() -> dict:
         meta = jload(d / "depth_meta.json")
         ps = meta["per_seq"].values()
         ms = sum(v["frames"] * v["ms_per_frame"] for v in ps) / sum(v["frames"] for v in ps)
-        rows[f"{k}_only"] = {"label": f"{lab}, depth only", **per_box(m["lidar_64"])}
-        rows[f"{k}_fusion"] = {"label": f"{lab} + height prior fusion", **per_box(m["fusion_64"]),
+        flag = {"possibly_leaked": True} if k in LEAKED else {}
+        rows[f"{k}_only"] = {"label": f"{lab}, depth only", **per_box(m["lidar_64"]), **flag}
+        rows[f"{k}_fusion"] = {"label": f"{lab} + height prior fusion", **per_box(m["fusion_64"]), **flag,
                                "depth_ms_per_frame": round(ms, 1),
                                "depth_device": "CPU, 1 core" if k == "sgbm" else "V100 fp16"}
     return rows
@@ -79,7 +84,8 @@ def tracker() -> dict:
             "car_track_bev_by_range_m": b["car"]["median_by_range_m"],
             "ped_track_bev_median_m": b["pedestrian"]["median_m"],
             "hota_gain_ci95": r.get("hota_gain_vs_baseline_ci95"),
-            "sequences_improved": r.get("sequences_improved")}
+            "sequences_improved": r.get("sequences_improved"),
+            **({"possibly_leaked": True} if any(k in r["name"] for k in LEAKED) else {})}
     lid = {v["name"]: v for v in jload(I / "lift/lidar_ref_track_trt_fp16.json")["variants"]}["cv_fusion"]
     rows["lidar64_fusion_reference"] = {
         **{f"{c}_{m}": lid[c][m] for c in ("car", "pedestrian") for m in ("HOTA", "DetA", "AssA", "LocA", "IDSW")},
@@ -154,7 +160,7 @@ def deploy() -> dict:
 def chart_lift(t, lift, trk, out):
     series = [("height prior (before)", "camera_height_prior", "baseline", 1),
               ("SGBM stereo", "sgbm_fusion", "depth_fusion_sgbm", 3),
-              ("GMStereo, KITTI 2015 weights", "gm_kitti15_fusion", "depth_fusion_gm_kitti15", 2),
+              ("GMStereo, Scene Flow weights", "gm_sceneflow_fusion", "depth_fusion_gm_sceneflow", 2),
               ("LiDAR 64 fusion (reference)", "lidar64_fusion", "lidar64_fusion_reference", 0)]
     plt.rcParams["font.family"] = "DejaVu Sans"
     fig, axes = plt.subplots(1, 2, figsize=(8.6, 3.9), dpi=150, sharey=True)
@@ -167,8 +173,8 @@ def chart_lift(t, lift, trk, out):
             ys = [get((lab, k1, k2))[b] for b in BINS]
             ymax = max(ymax, max(ys))
             ls = (0, (5, 3)) if slot == 0 else "solid"
-            ax.plot(range(3), ys, color=t["series"][slot], linewidth=2, linestyle=ls, marker="o",
-                    markersize=8, markeredgecolor=t["surface"], markeredgewidth=2, solid_capstyle="round")
+            ax.plot(range(3), ys, color=t["series"][slot], linewidth=2, linestyle=ls,
+                    marker="s" if slot == 3 else "o", markersize=8 if slot == 3 else 8, markeredgecolor=t["surface"], markeredgewidth=2, solid_capstyle="round")
         ax.set_xticks(range(3), ["0–20 m", "20–40 m", "40–80 m"])
         ax.set_xlim(-0.25, 2.25)
         style(ax, t, ygrid=True)
@@ -177,7 +183,8 @@ def chart_lift(t, lift, trk, out):
     axes[0].set_ylim(0, ymax * 1.12)
     axes[0].set_ylabel("car median BEV error (m)", color=t["ink2"], fontsize=10)
     fig_legend(fig, t, [(Line2D([0], [0], color=t["series"][s], linewidth=2,
-                                linestyle=(0, (5, 3)) if s == 0 else "solid", marker="o", markersize=6), lab)
+                                linestyle=(0, (5, 3)) if s == 0 else "solid", marker="s" if s == 3 else "o",
+                                markersize=6), lab)
                         for lab, _, _, s in series], y=0.875, ncol=4)
     fig.text(0.01, 0.97, "Camera-only car positions, before and after dense depth", ha="left", va="top",
              fontsize=13, fontweight="bold", color=t["ink"])
@@ -191,8 +198,9 @@ def chart_tracking(t, trk, out):
             ("image_iou_cost_w2", "image-IoU term in the association cost"),
             ("tuned_filter", "low-score stage + retuned filter (LOSO)"),
             ("depth_fusion_sgbm", "SGBM stereo depth fusion"),
-            ("depth_fusion_gm_kitti15", "GMStereo (KITTI 2015) depth fusion"),
-            ("tuned_depth_fusion_gm_kitti15", "retuned filter + GMStereo fusion")]
+            ("depth_fusion_gm_sceneflow", "GMStereo (Scene Flow) depth fusion"),
+            ("tuned_depth_fusion_sgbm", "retuned filter + SGBM fusion"),
+            ("tuned_depth_fusion_gm_sceneflow", "retuned filter + GMStereo fusion")]
     rows = [r for r in rows if r[0] in trk]
     plt.rcParams["font.family"] = "DejaVu Sans"
     fig, ax = plt.subplots(figsize=(8.6, 3.9), dpi=150)
