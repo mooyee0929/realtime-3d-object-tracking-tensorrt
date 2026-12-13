@@ -1,7 +1,7 @@
 # Architecture
 
-Map of the code, for reading it in order. The Chinese `README.md` is the project plan; the
-English README is written when the project is finished.
+Map of the code, for reading it in order. Results are in the top-level `README.md`; the
+original project plan (Chinese) is `docs/PLAN.zh-TW.md`.
 
 ## Data flow
 
