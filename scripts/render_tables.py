@@ -130,7 +130,10 @@ def kitti_sections() -> list[str]:
                 "frames), BEV distance to the labelled 3-D centre. *lidar_N*: Velodyne points inside the "
                 f"box, N beams (32 / 16 keep every 2nd / 4th approximate HDL-64 ring), at least "
                 f"{d['min_points']} clustered points, else no estimate; *fusion_N*: LiDAR when available, "
-                "else the camera height prior. LiDAR centre offset and noise fitted on the training "
+                "else the camera height prior. *lidar64_<cluster>_<centre model>*: the four LiDAR designs "
+                "(cluster behind the near quantile or the densest range window; fixed centre offset or "
+                "car-extent model), each calibrated on the training sequences; lidar_N / fusion_N use the "
+                "one with the lowest mean error there. LiDAR centre offset and noise fitted on the training "
                 f"sequences only ({params.split(': ', 1)[-1] or 'defaults'}). NEES: mean squared "
                 "Mahalanobis error of the reported covariance (2 if calibrated). Projection of a "
                 f"64-beam scan: {f(d.get('projection_ms_64'))} ms; median Velodyne points inside a car "
@@ -139,7 +142,7 @@ def kitti_sections() -> list[str]:
                 "| Method | car coverage | car median / p90 m | car NEES | car median 0-20 / 20-40 / 40-80 m "
                 "| ped coverage | ped median / p90 m | cyclist median m |",
                 "|---|---|---|---|---|---|---|---|"]
-        for m in LIFT_METHODS:
+        for m in LIFT_METHODS + sorted(k for k in d["methods"] if k.startswith("lidar64_")):
             if m not in d["methods"]:
                 continue
             r = d["methods"][m]

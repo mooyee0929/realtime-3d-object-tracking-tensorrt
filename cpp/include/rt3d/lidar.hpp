@@ -50,14 +50,27 @@ std::vector<ImagePoint> project_scan(const std::vector<Eigen::Vector4f>& scan,
                                      const LidarCalib& calib, int width, int height,
                                      int beams = 64, double min_depth = 1.0);
 
+// Which in-box points form the object: the cluster behind the near-quantile range (Near), or
+// behind the start of the densest range window (Mode; robust to road points in front of the
+// object that pass the flat-ground filter on sloped roads).
+enum class LidarCluster { Near, Mode };
+// Cluster -> object centre: a fixed offset along the ray behind the cluster mean (Fixed), or,
+// for cars, an offset from the near surface that depends on how wide the visible cluster is
+// across the ray (Extent): about W/2 when the side is visible, L/2 for a rear or front view.
+enum class LidarOffset { Fixed, Extent };
+
 struct LidarLiftParams {
+  LidarCluster cluster = LidarCluster::Near;
+  LidarOffset offset_model = LidarOffset::Fixed;
+  double peak_window_car = 1.0, peak_window_ped = 0.5;  // Mode: density window [m]
+  double car_length = 3.9, car_width = 1.6;             // Extent: mean KITTI car [m]
   int min_points = 5;              // fewer clustered points -> no LiDAR estimate
   double shrink = 0.1;             // ignore this fraction of the box on every side
   double ground_clearance = 0.3;   // drop points lower than this above the ground [m]
   double near_quantile = 0.1;      // robust near-surface depth
   double window_car = 3.0;         // cluster depth window behind the near surface [m]
   double window_ped = 1.0;         // also cyclists
-  double center_offset_car = 1.0;  // cluster mean -> object centre, along the ray [m]
+  double center_offset_car = 1.0;  // along-ray offset [m] (Extent: added to the model's)
   double center_offset_ped = 0.15;
   double std_along_car = 0.5, std_across_car = 0.3;  // measurement noise [m]
   double std_along_ped = 0.25, std_across_ped = 0.2;
@@ -70,7 +83,8 @@ struct LidarLift {
 };
 
 // Command-line overrides shared by the apps: --lidar-min-points N, --lidar-offset-car M,
-// --lidar-offset-ped M, --lidar-std-car ALONG,ACROSS, --lidar-std-ped ALONG,ACROSS.
+// --lidar-offset-ped M, --lidar-std-car ALONG,ACROSS, --lidar-std-ped ALONG,ACROSS,
+// --lidar-cluster near|mode, --lidar-offset-model fixed|extent.
 // Returns false if `flag` is not one of them; `next` yields the flag's value.
 bool parse_lidar_flag(const std::string& flag, const std::function<std::string()>& next,
                       LidarLiftParams& lp);

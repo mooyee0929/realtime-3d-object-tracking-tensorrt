@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # M3b: LiDAR comparison on the KITTI tracking training split (CPU only).
-#   1. lift_eval on the 10 training sequences with zero centre offset: the median along-ray
-#      bias gives the cluster -> centre offset, the robust error spread gives the LiDAR
-#      measurement noise (per class). Nothing is tuned on the validation sequences.
+#   1. lift_eval on the 10 training sequences: four LiDAR lifting designs (near / mode cluster x
+#      fixed / extent centre model); per design the median along-ray bias gives the centre
+#      offset and the robust error spread the measurement noise (per class); the design with
+#      the lowest mean error on the training sequences is used (scripts/lidar_design.py).
+#      Nothing is tuned on the validation sequences.
 #   2. lift_eval on the 11 validation sequences with those parameters: BEV position error of
 #      camera lifting vs LiDAR at 64 / 32 / 16 beams vs late fusion (results/kitti/lift_val.json).
 #   3. TrackEval HOTA/MOTA/IDF1 for the LiDAR tracker variants with oracle boxes (clean and
@@ -34,27 +36,23 @@ cmake -S . -B build-lidar -DCMAKE_BUILD_TYPE=Release -DRT3D_BUILD_TESTS=OFF >/de
 cmake --build build-lidar -j "$THREADS" --target lift_eval track_dets 2>&1 | grep -E "error" || true
 
 seqs() { "$PY" -c "from rt3d.kitti import TRACKING_${1}_SEQS as s; print(','.join(s))"; }
-./build-lidar/lift_eval --kitti-root "$KITTI_ROOT" --seqs "$(seqs TRAIN)" \
-  --lidar-offset-car 0 --lidar-offset-ped 0 --out results/kitti/lift_train_uncalibrated.json
-
-# Calibrated LiDAR parameters from the training split (offset = -median along-ray bias).
-read -r -a LIDAR_FLAGS < <("$PY" - <<'EOF'
-import json
-m = json.load(open("results/kitti/lift_train_uncalibrated.json"))["methods"]["lidar_64"]
-out = []
-for cls, flag in (("car", "car"), ("pedestrian", "ped")):
-    r = m[cls]
-    out += [f"--lidar-offset-{flag}", f"{max(0.0, -r['along_bias_m']):.3f}",
-            f"--lidar-std-{flag}", f"{max(0.1, r['along_std_m']):.3f},{max(0.1, r['across_std_m']):.3f}"]
-print(" ".join(out))
-EOF
-)
+# LiDAR lifting designs: cluster (near quantile | densest range window) x centre model (fixed
+# offset | car extent). Pass 1 fits each design's along-ray offset and noise on the training
+# sequences; pass 2 scores the calibrated designs on the training sequences and picks the one
+# with the lowest mean error; only then are the validation sequences evaluated.
+DESIGNS="near:fixed mode:fixed near:extent mode:extent"
+spec() { local o=""; for d in $DESIGNS; do o="$o,$d:$1:$2"; done; echo "${o#,}"; }
+./build-lidar/lift_eval --kitti-root "$KITTI_ROOT" --seqs "$(seqs TRAIN)" --beams 64 \
+  --lidar-variants "$(spec 0 0)" --out results/kitti/lift_train_uncalibrated.json
+CAL="$("$PY" scripts/lidar_design.py calibrate results/kitti/lift_train_uncalibrated.json)"
+./build-lidar/lift_eval --kitti-root "$KITTI_ROOT" --seqs "$(seqs TRAIN)" --beams 64 \
+  --lidar-variants "$CAL" --out results/kitti/lift_train.json
+# Chosen design with its fitted offsets and noise (robust spread along / across the ray).
+read -r -a LIDAR_FLAGS < <("$PY" scripts/lidar_design.py choose results/kitti/lift_train.json "$CAL")
 echo "LiDAR parameters from the training split: ${LIDAR_FLAGS[*]}" | tee results/kitti/lidar_params.txt
 
-./build-lidar/lift_eval --kitti-root "$KITTI_ROOT" --seqs "$(seqs TRAIN)" "${LIDAR_FLAGS[@]}" \
-  --out results/kitti/lift_train.json
 ./build-lidar/lift_eval --kitti-root "$KITTI_ROOT" --seqs "$(seqs VAL)" "${LIDAR_FLAGS[@]}" \
-  --out results/kitti/lift_val.json
+  --lidar-variants "$CAL" --out results/kitti/lift_val.json
 
 VARIANTS=cv_lift_height_prior,lidar
 for o in clean noisy; do

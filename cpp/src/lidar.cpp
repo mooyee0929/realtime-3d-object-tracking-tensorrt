@@ -114,6 +114,15 @@ bool parse_lidar_flag(const std::string& flag, const std::function<std::string()
   else if (flag == "--lidar-offset-ped") lp.center_offset_ped = std::stod(next());
   else if (flag == "--lidar-std-car") pair(lp.std_along_car, lp.std_across_car);
   else if (flag == "--lidar-std-ped") pair(lp.std_along_ped, lp.std_across_ped);
+  else if (flag == "--lidar-cluster") {
+    const std::string v = next();
+    if (v != "near" && v != "mode") throw std::runtime_error("--lidar-cluster near|mode");
+    lp.cluster = v == "mode" ? LidarCluster::Mode : LidarCluster::Near;
+  } else if (flag == "--lidar-offset-model") {
+    const std::string v = next();
+    if (v != "fixed" && v != "extent") throw std::runtime_error("--lidar-offset-model fixed|extent");
+    lp.offset_model = v == "extent" ? LidarOffset::Extent : LidarOffset::Fixed;
+  }
   else return false;
   return true;
 }
@@ -135,18 +144,35 @@ LidarLift lift_box_lidar(const PinholeCamera& cam, const std::vector<ImagePoint>
   std::vector<double> range(ego.size());
   for (size_t i = 0; i < ego.size(); ++i) range[i] = ego[i].head<2>().norm();
   std::vector<double> sorted = range;
-  const size_t k = std::min(sorted.size() - 1,
-                            static_cast<size_t>(lp.near_quantile * static_cast<double>(sorted.size())));
-  std::nth_element(sorted.begin(), sorted.begin() + static_cast<long>(k), sorted.end());
-  const double near = sorted[k];
+  std::sort(sorted.begin(), sorted.end());
   const bool car = cls == 0;
+  double near;
+  if (lp.cluster == LidarCluster::Mode) {
+    // Start of the range window [r, r + w] holding the most points (nearest on ties).
+    const double w = car ? lp.peak_window_car : lp.peak_window_ped;
+    size_t best = 0, best_n = 0, j = 0;
+    for (size_t i = 0; i < sorted.size(); ++i) {
+      j = std::max(j, i);
+      while (j < sorted.size() && sorted[j] <= sorted[i] + w) ++j;
+      if (j - i > best_n) {
+        best_n = j - i;
+        best = i;
+      }
+    }
+    near = sorted[best];
+  } else {
+    near = sorted[std::min(sorted.size() - 1,
+                           static_cast<size_t>(lp.near_quantile * static_cast<double>(sorted.size())))];
+  }
   const double window = car ? lp.window_car : lp.window_ped;
+  std::vector<Eigen::Vector2d> cluster;
   Eigen::Vector2d sum = Eigen::Vector2d::Zero();
   for (size_t i = 0; i < ego.size(); ++i) {
     if (range[i] < near - 0.5 || range[i] > near + window) continue;
     sum += ego[i].head<2>();
-    ++res.n_cluster;
+    cluster.push_back(ego[i].head<2>());
   }
+  res.n_cluster = static_cast<int>(cluster.size());
   if (res.n_cluster < lp.min_points) return res;
   const Eigen::Vector2d mean = sum / res.n_cluster;
   const Eigen::Vector2d dir = mean.normalized();
@@ -155,7 +181,26 @@ LidarLift lift_box_lidar(const PinholeCamera& cam, const std::vector<ImagePoint>
   const double sa = car ? lp.std_along_car : lp.std_along_ped;
   const double sc = car ? lp.std_across_car : lp.std_across_ped;
   LiftedPoint out;
-  out.ground = mean + offset * dir;
+  if (car && lp.offset_model == LidarOffset::Extent) {
+    std::vector<double> along(cluster.size()), across(cluster.size());
+    for (size_t i = 0; i < cluster.size(); ++i) {
+      along[i] = cluster[i].dot(dir);
+      across[i] = cluster[i].dot(perp);
+    }
+    auto q = [](std::vector<double>& v, double f) {
+      const size_t k = std::min(v.size() - 1, static_cast<size_t>(f * static_cast<double>(v.size())));
+      std::nth_element(v.begin(), v.begin() + static_cast<long>(k), v.end());
+      return v[k];
+    };
+    const double d_near = q(along, 0.05);
+    const double c_lo = q(across, 0.05), c_hi = q(across, 0.95);
+    const double L = lp.car_length, W = lp.car_width;
+    const double side = std::clamp((c_hi - c_lo - W) / (L - W), 0.0, 1.0);
+    const double behind = L / 2 - (L / 2 - W / 2) * side;
+    out.ground = (d_near + behind + offset) * dir + 0.5 * (c_lo + c_hi) * perp;
+  } else {
+    out.ground = mean + offset * dir;
+  }
   out.cov = sa * sa * dir * dir.transpose() + sc * sc * perp * perp.transpose();
   res.lifted = out;
   return res;

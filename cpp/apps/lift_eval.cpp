@@ -12,6 +12,11 @@
 //             [--stride 1] [--pixel-std 2] [--lidar-min-points 5]
 //             [--lidar-offset-car 1.0] [--lidar-offset-ped 0.15]
 //             [--lidar-std-car 0.5,0.3] [--lidar-std-ped 0.25,0.2]
+//             [--lidar-cluster near|mode] [--lidar-offset-model fixed|extent]
+//             [--lidar-variants near:fixed:1.0:0.15,mode:extent:0:0.1,...]
+//
+// --lidar-variants adds methods "lidar64_<cluster>_<offset model>" (64 beams, car / pedestrian
+// offsets as given), so several LiDAR lifting designs are scored in one pass over the scans.
 #include <Eigen/Dense>
 #include <algorithm>
 #include <chrono>
@@ -110,6 +115,7 @@ int main(int argc, char** argv) {
   int stride = 1;
   double pixel_std = 2.0;
   LidarLiftParams llp;
+  std::string variants_arg;
   for (int i = 1; i < argc; ++i) {
     const std::string k = argv[i];
     auto next = [&]() -> std::string {
@@ -120,6 +126,7 @@ int main(int argc, char** argv) {
     else if (k == "--seqs") seqs_arg = next();
     else if (k == "--out") out = next();
     else if (k == "--beams") beams_arg = next();
+    else if (k == "--lidar-variants") variants_arg = next();
     else if (k == "--stride") stride = std::max(1, std::stoi(next()));
     else if (k == "--pixel-std") pixel_std = std::stod(next());
     else if (parse_lidar_flag(k, next, llp)) continue;
@@ -139,10 +146,29 @@ int main(int argc, char** argv) {
   static const char* kCls[] = {"car", "pedestrian", "cyclist"};
   // method -> class -> accumulator; method "<m>_car_range" bins for cars.
   std::map<std::string, std::map<std::string, Acc>> acc;
+  std::vector<std::pair<std::string, LidarLiftParams>> variants;
+  for (const auto& v : split(variants_arg, ',')) {
+    const auto f = split(v, ':');
+    if (f.size() != 4 || (f[0] != "near" && f[0] != "mode") || (f[1] != "fixed" && f[1] != "extent")) {
+      std::cerr << "bad --lidar-variants entry " << v << " (cluster:offset_model:car:ped)\n";
+      return 2;
+    }
+    LidarLiftParams p = llp;
+    p.cluster = f[0] == "mode" ? LidarCluster::Mode : LidarCluster::Near;
+    p.offset_model = f[1] == "extent" ? LidarOffset::Extent : LidarOffset::Fixed;
+    p.center_offset_car = std::stod(f[2]);
+    p.center_offset_ped = std::stod(f[3]);
+    variants.emplace_back("lidar64_" + f[0] + "_" + f[1], p);
+  }
   std::vector<std::string> methods = {"camera_ground", "camera_height_prior", "camera_fused"};
   for (int b : beams) {
     methods.push_back("lidar_" + std::to_string(b));
     methods.push_back("fusion_" + std::to_string(b));
+  }
+  for (const auto& v : variants) methods.push_back(v.first);
+  if (!variants.empty() && std::find(beams.begin(), beams.end(), 64) == beams.end()) {
+    std::cerr << "--lidar-variants needs 64 in --beams\n";
+    return 2;
   }
   const double bins[] = {0, 20, 40, 80};
   auto bin_name = [&](double r) -> std::string {
@@ -229,6 +255,8 @@ int main(int argc, char** argv) {
             add("lidar_" + std::to_string(b), l.lifted);
             add("fusion_" + std::to_string(b), l.lifted ? l.lifted : hp);
           }
+          for (const auto& [name, p] : variants)
+            add(name, lift_box_lidar(cam, proj[64], g.x1, g.y1, g.x2, g.y2, g.cls, p).lifted);
         }
       }
     }
@@ -246,6 +274,9 @@ int main(int argc, char** argv) {
     << ", \"scans\": " << n_scans << ", \"missing_scans\": " << n_missing
     << ", \"boxes_in_missing_scans\": " << n_missing_boxes
     << ", \"min_points\": " << llp.min_points << ", \"pixel_std\": " << pixel_std
+    << ",\n  \"lidar_cluster\": \"" << (llp.cluster == LidarCluster::Mode ? "mode" : "near")
+    << "\", \"lidar_offset_model\": \""
+    << (llp.offset_model == LidarOffset::Extent ? "extent" : "fixed") << "\""
     << ",\n  \"lidar_center_offset\": {\"car\": " << llp.center_offset_car
     << ", \"pedestrian\": " << llp.center_offset_ped << "}"
     << ",\n  \"lidar_std_along_across\": {\"car\": [" << llp.std_along_car << ", "

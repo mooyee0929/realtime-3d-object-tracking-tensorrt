@@ -147,3 +147,66 @@ TEST_CASE("lidar: box lifting picks the near cluster and ignores ground and back
   // A box over empty sky has no points at all.
   REQUIRE(lift_box_lidar(cam, pts, 10, 0, 60, 20, 0, lp).n_in_box == 0);
 }
+
+namespace {
+
+// Vertical face of a car at forward distance x (Velodyne frame), spanning lateral [y0, y1].
+void add_face(std::vector<Eigen::Vector4f>& scan, double x, double y0, double y1) {
+  for (double y = y0; y <= y1 + 1e-6; y += 0.05)
+    for (double z = -1.73 + 0.35; z <= -1.73 + 1.45; z += 0.05)
+      scan.push_back({static_cast<float>(x), static_cast<float>(y), static_cast<float>(z), 0});
+}
+
+}  // namespace
+
+TEST_CASE("lidar: mode clustering ignores road points in front of the object") {
+  const LidarCalib c = synthetic_calib();
+  PinholeCamera cam;
+  std::vector<Eigen::Vector4f> scan;
+  add_face(scan, 20, -0.8, 0.8);
+  // A road rising 0.4 m above the flat-ground model between 8 and 19 m: sparse returns that
+  // pass the ground-clearance filter and are nearer than the car.
+  for (double x = 8; x <= 19; x += 0.25)
+    for (double y = -0.6; y <= 0.6; y += 0.3)
+      scan.push_back({static_cast<float>(x), static_cast<float>(y), static_cast<float>(-1.73 + 0.4), 0});
+  const auto pts = project_scan(scan, c, cam.width, cam.height);
+  const double zc = 20 - 0.27;
+  // Box down to the image row of the road at 8 m, so the road points are inside it.
+  const double x1 = cam.cx - cam.fx * 0.9 / zc, x2 = cam.cx + cam.fx * 0.9 / zc;
+  const double y1 = cam.cy + cam.fy * 0.20 / zc - 5, y2 = cam.cy + cam.fy * 1.33 / (8 - 0.27);
+  LidarLiftParams lp;
+  lp.center_offset_car = 0;
+  lp.cluster = LidarCluster::Near;
+  const auto near = lift_box_lidar(cam, pts, x1, y1, x2, y2, 0, lp);
+  lp.cluster = LidarCluster::Mode;
+  const auto mode = lift_box_lidar(cam, pts, x1, y1, x2, y2, 0, lp);
+  REQUIRE(near.lifted.has_value());
+  REQUIRE(mode.lifted.has_value());
+  REQUIRE(near.lifted->ground.x() < zc - 1.0);  // pulled towards the road
+  REQUIRE(mode.lifted->ground.x() == Catch::Approx(zc).margin(0.05));
+}
+
+TEST_CASE("lidar: extent offset tells rear views from side views") {
+  const LidarCalib c = synthetic_calib();
+  PinholeCamera cam;
+  LidarLiftParams lp;
+  lp.center_offset_car = 0;
+  lp.offset_model = LidarOffset::Extent;
+  const double zc = 20 - 0.27;
+  for (const bool side : {false, true}) {
+    const double half = side ? lp.car_length / 2 : lp.car_width / 2;
+    std::vector<Eigen::Vector4f> scan;
+    add_face(scan, 20, -half, half);  // visible face across the ray: rear (W) or side (L)
+    const auto pts = project_scan(scan, c, cam.width, cam.height);
+    const double x1 = cam.cx - cam.fx * (half + 0.2) / zc, x2 = cam.cx + cam.fx * (half + 0.2) / zc;
+    const double y1 = cam.cy + cam.fy * 0.20 / zc - 5, y2 = cam.cy + cam.fy * 1.65 / zc;
+    LidarLiftParams wide = lp;
+    wide.shrink = 0.0;  // keep the full visible extent
+    const auto l = lift_box_lidar(cam, pts, x1, y1, x2, y2, 0, wide);
+    REQUIRE(l.lifted.has_value());
+    const double behind = side ? lp.car_width / 2 : lp.car_length / 2;
+    // 5-95% quantiles shorten the extent slightly: allow 0.25 m.
+    REQUIRE(l.lifted->ground.x() == Catch::Approx(zc + behind).margin(0.25));
+    REQUIRE(l.lifted->ground.y() == Catch::Approx(0.0).margin(0.05));
+  }
+}
