@@ -1,0 +1,24 @@
+{
+  "label": "NVIDIA A100 80GB PCIe / TRT fp16 / graph",
+  "backend": "tensorrt",
+  "model": "engines/rtdetr_r18vd_kitti_kitti_nvidia_a100_80gb_pcie_fp16.engine",
+  "input": [384, 1280],
+  "warmup": 100,
+  "iters": 1000,
+  "threads": 0,
+  "latency_ms": {
+    "preprocess": {"mean": 0.0000, "p50": 0.0000, "p90": 0.0000, "p99": 0.0000, "min": 0.0000, "max": 0.0000},
+    "infer": {"mean": 2.5458, "p50": 2.5010, "p90": 2.7960, "p99": 2.8240, "min": 2.4798, "max": 3.1253},
+    "h2d": {"mean": 0.0000, "p50": 0.0000, "p90": 0.0000, "p99": 0.0000, "min": 0.0000, "max": 0.0000},
+    "compute": {"mean": 2.3529, "p50": 2.3520, "p90": 2.3634, "p99": 2.3733, "min": 2.3320, "max": 2.3825},
+    "d2h": {"mean": 0.0000, "p50": 0.0000, "p90": 0.0000, "p99": 0.0000, "min": 0.0000, "max": 0.0000},
+    "postprocess": {"mean": 0.0036, "p50": 0.0036, "p90": 0.0039, "p99": 0.0051, "min": 0.0015, "max": 0.0087},
+    "end_to_end": {"mean": 2.5494, "p50": 2.5045, "p90": 2.8002, "p99": 2.8275, "min": 2.4832, "max": 3.1340}
+  },
+  "device_preprocess": true,
+  "cuda_graph": true,
+  "concurrent": null,
+  "throughput_fps": 392.25,
+  "device_memory_mb": 86,
+  "host_rss_delta_mb": 155.215
+}

@@ -1,0 +1,4 @@
+Could not open file engines/rtdetr_r18vd_kitti_qdq_convmm.onnx
+Could not open file engines/rtdetr_r18vd_kitti_qdq_convmm.onnx
+[TRT] ModelImporter.cpp:733: Failed to parse ONNX model from file: engines/rtdetr_r18vd_kitti_qdq_convmm.onnx
+error: ONNX parse failed: engines/rtdetr_r18vd_kitti_qdq_convmm.onnx

@@ -1,0 +1,9 @@
+{
+  "a": "/tmp/rt3d_deploy_940023/dump_host",
+  "b": "/tmp/rt3d_deploy_940023/dump_graph",
+  "images": 200,
+  "max_abs_logit_diff": 6.01953125,
+  "mean_max_abs_logit_diff": 3.1695189476013184,
+  "max_abs_box_diff": 0.99725341796875,
+  "top_query_agreement": 0.99
+}

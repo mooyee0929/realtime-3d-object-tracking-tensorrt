@@ -42,6 +42,43 @@ class FrameReader:
         self.i = 0
 
 
+def _streaming_collect(chunk: int):
+    """ONNX Runtime's histogram calibrator keeps every intermediate tensor of every calibration
+    frame in memory before building histograms (tens of GB for this model at 1280x384, which is
+    what killed the first run). Feed the histogram collector every `chunk` frames instead; the
+    collector merges histograms across calls, so the result is the same percentile calibration."""
+    from onnxruntime.quantization import calibrate as cal
+
+    def collect_data(self, data_reader):
+        names = [o.name for o in self.infer_session.get_outputs()]
+        done = False
+        seen = 0
+        while not done:
+            batch = []
+            while len(batch) < chunk:
+                inputs = data_reader.get_next()
+                if not inputs:
+                    done = True
+                    break
+                batch.append([o.copy() for o in self.infer_session.run(None, inputs)])
+            if not batch:
+                break
+            seen += len(batch)
+            merged = {k: [b[i] for b in batch] for i, k in enumerate(names) if k in self.tensors_to_calibrate}
+            if not self.collector:
+                self.collector = cal.HistogramCollector(
+                    method=self.method, symmetric=self.symmetric, num_bins=self.num_bins,
+                    num_quantized_bins=self.num_quantized_bins, percentile=self.percentile,
+                    scenario=self.scenario)
+            self.collector.collect(merged)
+            del batch, merged
+        if seen == 0:
+            raise ValueError("No data is collected.")
+        self.clear_collected_data()
+
+    cal.HistogramCalibrater.collect_data = collect_data
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--onnx", required=True)
@@ -52,7 +89,9 @@ def main() -> None:
     p.add_argument("--input-size", type=int, nargs=2, default=(1280, 384), metavar=("W", "H"))
     p.add_argument("--method", choices=("percentile", "minmax", "entropy"), default="percentile")
     p.add_argument("--percentile", type=float, default=99.99)
+    p.add_argument("--chunk", type=int, default=4, help="calibration frames per histogram update")
     a = p.parse_args()
+    _streaming_collect(a.chunk)
 
     import onnx
     import onnxruntime as ort
@@ -67,7 +106,8 @@ def main() -> None:
     quant_pre_process(a.onnx, str(pre), skip_symbolic_shape=True)
     method = {"percentile": CalibrationMethod.Percentile, "minmax": CalibrationMethod.MinMax,
               "entropy": CalibrationMethod.Entropy}[a.method]
-    providers = [x for x in ("CUDAExecutionProvider", "CPUExecutionProvider") if x in ort.get_available_providers()]
+    # CPU: the onnxruntime-gpu wheel in this environment is built for CUDA 13, not the cluster's 11.8.
+    providers = ["CPUExecutionProvider"]
     quantize_static(
         str(pre), a.out, FrameReader(paths, name, tuple(a.input_size)),
         quant_format=QuantFormat.QDQ, activation_type=QuantType.QInt8, weight_type=QuantType.QInt8,

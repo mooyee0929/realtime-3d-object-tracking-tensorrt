@@ -9,6 +9,7 @@
 #      TrackEval HOTA of the variants that change numerics.
 # Usage: scripts/improve_deploy.sh
 set -euo pipefail
+echo "improve_deploy on $(hostname) at $(date -Is)"
 export RT3D_GPU=1
 source scripts/env_greatlakes.sh
 PY="$RT3D_PY"
@@ -52,6 +53,7 @@ echo "engines:$PRECS"
 # Per-layer precision and pure GPU time (trtexec rebuild with detailed verbosity, CUDA graph).
 for p in $PRECS; do
   [ "$p" = fp32 ] && continue
+  [ -s "$OUT/trtexec_$p.txt" ] && continue   # outputs that exist are kept (rerun = fill gaps)
   case $p in
     fp16) src=$ONNX; flags=(--fp16) ;;
     int8) src=$ONNX; flags=(--int8 --fp16 "--calib=${E}_int8.calib") ;;
@@ -67,7 +69,7 @@ done
 BENCH=("$BIN/bench_detector" --backend trt --list "$LISTS/val_all.txt" --max-images 200 --warmup 100 --iters 1000)
 # Nsight Systems timeline of the FP16 engine, host path vs CUDA-graph device path (summary
 # tables kept; the .nsys-rep files stay on scratch).
-if command -v nsys > /dev/null; then
+if command -v nsys > /dev/null && [ ! -f "$OUT/nsys_fp16_graph_cudaapisum.csv" ]; then
   for mode in host graph; do
     case $mode in host) mf=() ;; graph) mf=(--cuda-graph) ;; esac
     rep="$LOCAL/nsys_fp16_$mode"
@@ -75,10 +77,10 @@ if command -v nsys > /dev/null; then
       "$BIN/bench_detector" --backend trt --list "$LISTS/val_all.txt" --max-images 200 --warmup 50 \
       --iters 300 --model "${E}_fp16.engine" "${mf[@]}" --json "$LOCAL/nsys_$mode.json" > "$LOCAL/nsys_$mode.log" 2>&1 \
       || echo "nsys $mode failed"
-    for r in cuda_gpu_kern_sum:gpukernsum cuda_gpu_mem_time_sum:gpumemtimesum cuda_api_sum:cudaapisum; do
-      nsys stats -q --report "${r%%:*}" --format csv -o "$OUT/nsys_fp16_${mode}" "$rep.nsys-rep" > /dev/null 2>&1 \
-        || nsys stats -q --report "${r#*:}" --format csv -o "$OUT/nsys_fp16_${mode}" "$rep.nsys-rep" > /dev/null 2>&1 \
-        || echo "nsys stats ${r%%:*} failed"
+    # Report names of Nsight Systems 2022.4 (CUDA 11.8); it exits 0 even on an unknown report.
+    for r in gpukernsum gpumemtimesum cudaapisum; do
+      nsys stats -q --report "$r" --format csv -o "$OUT/nsys_fp16_${mode}" "$rep.nsys-rep" > /dev/null 2>&1 || true
+      [ -f "$OUT/nsys_fp16_${mode}_$r.csv" ] || echo "nsys stats $r failed"
     done
     mkdir -p "/scratch/cse584f26_class_root/cse584f26_class/$USER/rt3d_improve/nsys"
     cp "$rep.nsys-rep" "/scratch/cse584f26_class_root/cse584f26_class/$USER/rt3d_improve/nsys/${TAG}_fp16_$mode.nsys-rep" 2>/dev/null || true
@@ -88,6 +90,7 @@ for p in $PRECS; do
   for mode in host device graph; do
     case $mode in host) mf=() ;; device) mf=(--device-preprocess) ;; graph) mf=(--cuda-graph) ;; esac
     for r in 1 2 3; do
+      [ -f "$OUT/lat_${p}_${mode}_r$r.json" ] && continue
       "${BENCH[@]}" --model "${E}_$p.engine" "${mf[@]}" --label "$GPU_NAME / TRT $p / $mode" \
         --json "$OUT/lat_${p}_${mode}_r$r.json" > /dev/null
     done
@@ -96,6 +99,7 @@ done
 for w in 1 2 3; do
   for mode in host graph; do
     case $mode in host) mf=() ;; graph) mf=(--cuda-graph) ;; esac
+    [ -f "$OUT/conc_fp16_${mode}_w$w.json" ] && continue
     "${BENCH[@]}" --model "${E}_fp16.engine" "${mf[@]}" --throughput-workers "$w" --iters 2000 \
       --label "$GPU_NAME / TRT fp16 / $mode / $w workers" --json "$OUT/conc_fp16_${mode}_w$w.json" > /dev/null
   done
@@ -103,16 +107,18 @@ done
 
 # 3. Parity of the device path, and accuracy of the variants that change numerics.
 for mode in host graph; do
+  [ -f "$OUT/parity_fp16_graph_vs_host.json" ] && continue
   case $mode in host) mf=() ;; graph) mf=(--cuda-graph) ;; esac
   mkdir -p "$LOCAL/dump_$mode"
   "${BENCH[@]}" --model "${E}_fp16.engine" "${mf[@]}" --iters 0 --max-images 200 --dump-dir "$LOCAL/dump_$mode" > /dev/null
 done
-"$PY" scripts/compare_dumps.py "$LOCAL/dump_host" "$LOCAL/dump_graph" --queries 300 --classes 3 \
+[ -f "$OUT/parity_fp16_graph_vs_host.json" ] || "$PY" scripts/compare_dumps.py "$LOCAL/dump_host" "$LOCAL/dump_graph" --queries 300 --classes 3 \
   --out "$OUT/parity_fp16_graph_vs_host.json"
 DETS=results/raw/kitti_dets
 for pm in fp16:graph int8:graph qdq_conv:graph qdq_convmm:graph; do
   p=${pm%%:*}; mode=${pm#*:}
   [ -f "${E}_$p.engine" ] || continue
+  [ -f "$OUT/track_${p}_$mode.json" ] && continue
   d="$DETS/improve_${TAG}_${p}_$mode"
   mkdir -p "$d" "$LOCAL/trk"
   for lst in "$LISTS"/val/*.txt; do
