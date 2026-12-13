@@ -62,7 +62,7 @@ for p in $PRECS; do
   trtexec --onnx="$src" "${flags[@]}" --memPoolSize=workspace:4096 --profilingVerbosity=detailed \
     --exportLayerInfo="$OUT/layers_$p.json" --noDataTransfers --useCudaGraph --warmUp=500 --duration=10 \
     > "$LOCAL/trtexec_$p.log" 2>&1 || echo "trtexec $p failed"
-  grep -E "GPU Compute Time:" "$LOCAL/trtexec_$p.log" | tail -1 | tee "$OUT/trtexec_$p.txt" || true
+  grep -E "GPU Compute Time: min" "$LOCAL/trtexec_$p.log" | tail -1 | tee "$OUT/trtexec_$p.txt" || true
 done
 
 # 2. Latency (200 KITTI frames held in memory, 100 warm-up + 1000 timed iterations).
