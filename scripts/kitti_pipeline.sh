@@ -13,8 +13,8 @@ source scripts/env_greatlakes.sh
 PY="$RT3D_PY"
 THREADS="${SLURM_CPUS_PER_TASK:-4}"
 export OMP_NUM_THREADS="$THREADS" MKL_NUM_THREADS="$THREADS"
-export KITTI_ROOT="${KITTI_ROOT:-/scratch/cse584f26_class_root/cse584f26_class/fsyang/kitti/tracking}"
-WORK="${RT3D_WORK:-/scratch/cse595f26_class_root/cse595f26_class/fsyang/rt3d}"
+export KITTI_ROOT="${KITTI_ROOT:-/scratch/cse584f26_class_root/cse584f26_class/$USER/kitti/tracking}"
+WORK="${RT3D_WORK:-/scratch/cse595f26_class_root/cse595f26_class/$USER/rt3d}"
 RUN="${RUN:-$WORK/runs/kitti_trk_r18}"
 STEPS="${STEPS:-6000}"
 PRECISIONS="${PRECISIONS:-fp32 fp16 int8}"   # smoke runs: PRECISIONS=fp32 ORACLE=0

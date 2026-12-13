@@ -54,7 +54,7 @@ VARIANTS.update({
 LIDAR_VARIANTS = [v for v in VARIANTS if v not in CAMERA_VARIANTS]
 _LIDAR_LOG = re.compile(r"lidar \(\w+, \d+ beams\): (\d+) boxes from LiDAR, (\d+) from camera, (\d+) scans missing")
 
-DEFAULT_WORK = os.environ.get("RT3D_WORK", "/scratch/cse595f26_class_root/cse595f26_class/fsyang/rt3d")
+DEFAULT_WORK = os.environ.get("RT3D_WORK", os.path.expandvars("/scratch/cse595f26_class_root/cse595f26_class/$USER/rt3d"))
 
 
 def make_gt_folder(training: Path, seqs: list[str], gt: Path, split: str) -> None:

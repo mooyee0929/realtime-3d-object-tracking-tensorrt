@@ -75,8 +75,8 @@ tuned on the validation sequences: the detector is fine-tuned on the training se
 LiDAR lifting parameters are fitted on them too.
 
 On Great Lakes the extracted copy used for the results is read-only at
-`/scratch/cse584f26_class_root/cse584f26_class/fsyang/kitti/tracking`; checkpoints go to
-`$RT3D_WORK/runs` (default `/scratch/cse595f26_class_root/cse595f26_class/fsyang/rt3d`, a few large
+`/scratch/cse584f26_class_root/cse584f26_class/$USER/kitti/tracking`; checkpoints go to
+`$RT3D_WORK/runs` (default `/scratch/cse595f26_class_root/cse595f26_class/$USER/rt3d`, a few large
 files only: that fileset is near its file-count limit), and everything else to node-local
 `$TMPDIR`. `KITTI_IMAGE_ZIP` (or `--image-zip`) reads frames straight from
 `data_tracking_image_2.zip` instead of extracted PNGs, for filesystems where extracting

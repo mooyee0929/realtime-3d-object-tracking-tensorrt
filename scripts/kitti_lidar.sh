@@ -15,7 +15,7 @@ set -euo pipefail
 source scripts/env_greatlakes.sh
 PY="$RT3D_PY"
 THREADS="${SLURM_CPUS_PER_TASK:-4}"
-export KITTI_ROOT="${KITTI_ROOT:-/scratch/cse584f26_class_root/cse584f26_class/fsyang/kitti/tracking}"
+export KITTI_ROOT="${KITTI_ROOT:-/scratch/cse584f26_class_root/cse584f26_class/$USER/kitti/tracking}"
 LOCAL="${TMPDIR:-/tmp}/rt3d_lidar_${SLURM_JOB_ID:-local}"
 mkdir -p "$LOCAL" results/kitti
 TRAIN_DIR="$KITTI_ROOT/training"
