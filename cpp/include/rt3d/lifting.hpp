@@ -48,4 +48,17 @@ std::optional<LiftedPoint> lift_box(const PinholeCamera& cam, double x1, double 
                                     double y2, double pixel_std, double center_offset,
                                     double max_range = 80.0);
 
+// Lifts a 2-D box with a class height prior instead of the ground plane: depth along the
+// optical axis Z = fy * H / (box height in px), placed on the ray through the box centre and
+// projected to the ground. Independent of camera height and pitch errors, but sensitive to the
+// object's true height (std `height_std`) and to box-height noise. Covariance by central
+// differences over (u, v_top, v_bottom, H).
+std::optional<LiftedPoint> lift_box_height_prior(const PinholeCamera& cam, double x1, double y1,
+                                                 double x2, double y2, double object_height,
+                                                 double height_std, double pixel_std,
+                                                 double center_offset, double max_range = 80.0);
+
+// Information-weighted combination of two estimates (treated as independent).
+LiftedPoint fuse(const LiftedPoint& a, const LiftedPoint& b);
+
 }  // namespace rt3d

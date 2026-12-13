@@ -6,6 +6,7 @@
 
 #include <Eigen/Dense>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "rt3d/lifting.hpp"
@@ -30,6 +31,9 @@ struct SimConfig {
   double ego_yaw_rate_amp = 0.15;  // [rad/s], sinusoidal steering
   double ego_yaw_period = 8.0;   // [s]
   double max_range = 60.0;       // [m], GT and detections beyond are ignored
+  // True camera pitch minus the pitch the lifting assumes (vehicle pitch from braking, load,
+  // road slope) [rad]. The simulator renders with the true pitch.
+  double camera_pitch_error = 0.0;
   uint64_t seed = 0;
   PinholeCamera camera{};
 };
@@ -49,10 +53,20 @@ struct SimFrame {
 
 std::vector<SimFrame> simulate_sequence(const SimConfig& cfg);
 
+enum class LiftMethod { GroundPlane, HeightPrior, Fused };
+
 struct LiftParams {
+  LiftMethod method = LiftMethod::GroundPlane;
   double center_offset_car = 1.5;  // [m] near face -> centre, pushed along the viewing ray
   double center_offset_ped = 0.3;
+  double height_car = 1.5, height_car_std = 0.08;  // class height priors [m]
+  double height_ped = 1.72, height_ped_std = 0.08;
 };
+
+// Lifts one box with the configured method; nullopt if it cannot be lifted.
+std::optional<LiftedPoint> lift_detection(const PinholeCamera& cam, const SimBox& b,
+                                          double pixel_std, const LiftParams& lp,
+                                          double max_range);
 
 struct RangeBucketError {
   double lo, hi;

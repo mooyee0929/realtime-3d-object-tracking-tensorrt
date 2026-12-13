@@ -20,3 +20,17 @@ std::vector<Pose2> oxts_to_poses(const std::vector<std::vector<double>>& oxts);
 std::vector<Pose2> read_oxts_poses(const std::string& path);
 
 }  // namespace rt3d
+
+namespace rt3d {
+
+// One line of a KITTI tracking result file (the format TrackEval's KITTI 2D box benchmark
+// reads): frame id type truncated occluded alpha x1 y1 x2 y2 h w l x y z ry score.
+// The 3-D fields come from the BEV track (camera coordinates, flat ground, nominal size).
+struct KittiTrackRow {
+  int frame, id, cls;  // cls: 0 Car, 1 Pedestrian, 2 Cyclist
+  float x1, y1, x2, y2, score;
+  Eigen::Vector2d ego_pos;  // track position in the current ego frame
+};
+std::string format_kitti_track_row(const KittiTrackRow& r, const PinholeCamera& cam);
+
+}  // namespace rt3d

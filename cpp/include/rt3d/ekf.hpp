@@ -17,6 +17,9 @@ struct EkfNoise {
   double yaw_accel_std = 0.5;  // yaw acceleration noise [rad/s^2] (CTRV only)
   double init_vel_std = 10.0;  // prior std of the unknown initial speed [m/s]
   double init_yaw_rate_std = 1.0;  // prior std of the initial yaw rate [rad/s] (CTRV)
+  // CTRV only: isotropic position random walk [m/sqrt(s)]. The CTRV noise model has no lateral
+  // component, so without it the filter is over-confident across the heading direction.
+  double ctrv_pos_std = 1.0;
 };
 
 class Ekf {

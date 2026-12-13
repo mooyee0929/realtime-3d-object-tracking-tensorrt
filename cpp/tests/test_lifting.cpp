@@ -58,3 +58,29 @@ TEST_CASE("lifting: box bottom lifts to the near face, offset moves it back") {
   REQUIRE(l0->ground.x() == Catch::Approx(20.0).margin(1e-6));
   REQUIRE(l1->ground.x() == Catch::Approx(22.0).margin(1e-6));
 }
+
+TEST_CASE("lifting: height prior recovers depth of an upright fronto-parallel object") {
+  PinholeCamera cam;
+  // A 1.5 m tall object 30 m ahead, 2 m to the left, standing on the ground.
+  const Eigen::Vector2d g(30, 2);
+  const auto bottom = cam.project(ground_to_camera(cam, g));
+  Eigen::Vector3d top_c = ground_to_camera(cam, g);
+  top_c.y() -= 1.5;
+  const auto top = cam.project(top_c);
+  const auto l = lift_box_height_prior(cam, bottom->x() - 20, top->y(), bottom->x() + 20,
+                                       bottom->y(), 1.5, 0.05, 1.0, 0.0);
+  REQUIRE(l);
+  REQUIRE((l->ground - g).norm() < 1e-6);
+  // A 5% height error is a 5% depth error.
+  const auto l2 = lift_box_height_prior(cam, bottom->x() - 20, top->y(), bottom->x() + 20,
+                                        bottom->y(), 1.575, 0.05, 1.0, 0.0);
+  REQUIRE(l2->ground.x() == Catch::Approx(31.5).epsilon(0.01));
+}
+
+TEST_CASE("lifting: fusion weights by information") {
+  LiftedPoint a{{10, 0}, Eigen::Matrix2d::Identity()};
+  LiftedPoint b{{12, 0}, 3.0 * Eigen::Matrix2d::Identity()};
+  const auto f = fuse(a, b);
+  REQUIRE(f.ground.x() == Catch::Approx(10.5));
+  REQUIRE(f.cov(0, 0) == Catch::Approx(0.75));
+}

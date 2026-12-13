@@ -15,8 +15,8 @@ Eigen::Matrix2d Pose2::R() const {
 }
 
 TrackState MultiObjectTracker::to_state(const Track& t) const {
-  return TrackState{t.id,     t.cls,    t.ekf.position(), t.ekf.velocity(), t.ekf.position_cov(),
-                    t.hits,   t.misses, t.confirmed,      t.updated};
+  return TrackState{t.id,   t.cls,    t.ekf.position(), t.ekf.velocity(), t.ekf.position_cov(),
+                    t.hits, t.misses, t.confirmed,      t.updated,        t.det_index};
 }
 
 std::vector<TrackState> MultiObjectTracker::tracks() const {
@@ -43,6 +43,7 @@ std::vector<TrackState> MultiObjectTracker::step(const std::vector<Detection>& d
   for (auto& t : tracks_) {
     t.ekf.predict(dt);
     t.updated = false;
+    t.det_index = -1;
   }
 
   // Cost matrix: squared Mahalanobis (or Euclidean) distance, forbidden outside the gate or
@@ -85,6 +86,7 @@ std::vector<TrackState> MultiObjectTracker::step(const std::vector<Detection>& d
     }
     t.ekf.update(z[j], Rz[j]);
     t.updated = true;
+    t.det_index = j;
     ++t.hits;
     t.misses = 0;
     if (t.hits >= params_.min_hits) t.confirmed = true;
@@ -103,7 +105,7 @@ std::vector<TrackState> MultiObjectTracker::step(const std::vector<Detection>& d
   for (size_t j = 0; j < dets.size(); ++j) {
     if (det_used[j]) continue;
     Track t{next_id_++, dets[j].cls, Ekf(params_.model, z[j], Rz[j], params_.noise), 1, 0,
-            false, false, z[j], false};
+            false, false, z[j], false, static_cast<int>(j)};
     t.first_pos = z[j];
     t.updated = true;
     t.confirmed = params_.min_hits <= 1;

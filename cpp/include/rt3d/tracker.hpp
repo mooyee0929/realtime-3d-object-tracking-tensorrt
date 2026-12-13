@@ -51,6 +51,7 @@ struct TrackState {
   int misses;
   bool confirmed;
   bool updated;  // matched to a detection this frame
+  int det_index;  // index of that detection in step()'s input, -1 when coasting
 };
 
 class MultiObjectTracker {
@@ -78,6 +79,7 @@ class MultiObjectTracker {
     bool updated = false;
     Eigen::Vector2d first_pos;
     bool motion_initialized = false;
+    int det_index = -1;
   };
   TrackState to_state(const Track& t) const;
 

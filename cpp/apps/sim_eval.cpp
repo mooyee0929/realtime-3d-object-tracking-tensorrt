@@ -65,6 +65,11 @@ int main(int argc, char** argv) {
   const std::vector<Variant> variants = {
       {"cv", [](SimConfig&, TrackerParams&, LiftParams&) {}},
       {"ctrv", [](SimConfig&, TrackerParams& t, LiftParams&) { t.model = MotionModel::CTRV; }},
+      {"ctrv_no_lateral_noise",
+       [](SimConfig&, TrackerParams& t, LiftParams&) {
+         t.model = MotionModel::CTRV;
+         t.noise.ctrv_pos_std = 0.0;
+       }},
       {"cv_euclidean_gate",
        [](SimConfig&, TrackerParams& t, LiftParams&) { t.mahalanobis_gating = false; }},
       {"ctrv_euclidean_gate",
@@ -78,6 +83,22 @@ int main(int argc, char** argv) {
        [](SimConfig&, TrackerParams&, LiftParams& l) {
          l.center_offset_car = 0;
          l.center_offset_ped = 0;
+       }},
+      {"cv_lift_height_prior",
+       [](SimConfig&, TrackerParams&, LiftParams& l) { l.method = LiftMethod::HeightPrior; }},
+      {"cv_lift_fused",
+       [](SimConfig&, TrackerParams&, LiftParams& l) { l.method = LiftMethod::Fused; }},
+      {"cv_lift_ground_pitch_err",
+       [](SimConfig& s, TrackerParams&, LiftParams&) { s.camera_pitch_error = 0.01; }},
+      {"cv_lift_height_prior_pitch_err",
+       [](SimConfig& s, TrackerParams&, LiftParams& l) {
+         s.camera_pitch_error = 0.01;
+         l.method = LiftMethod::HeightPrior;
+       }},
+      {"cv_lift_fused_pitch_err",
+       [](SimConfig& s, TrackerParams&, LiftParams& l) {
+         s.camera_pitch_error = 0.01;
+         l.method = LiftMethod::Fused;
        }},
       {"cv_min_hits_1", [](SimConfig&, TrackerParams& t, LiftParams&) { t.min_hits = 1; }},
       {"cv_min_hits_3", [](SimConfig&, TrackerParams& t, LiftParams&) { t.min_hits = 3; }},

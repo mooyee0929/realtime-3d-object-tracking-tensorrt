@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 #include <dirent.h>
+#include <fstream>
 #include <iostream>
 #include <memory>
 #include <sstream>
@@ -35,7 +36,7 @@ using Clock = std::chrono::steady_clock;
 namespace {
 
 struct Args {
-  std::string video, images, calib, oxts, backend = "trt", model, out, out_dir;
+  std::string video, images, calib, oxts, backend = "trt", model, out, out_dir, kitti_out;
   std::string label_map = "coco";  // coco (pretrained) | kitti (fine-tuned 3-class model)
   std::string motion = "cv";
   double fps = 10.0, score_thr = 0.4, cam_height = 1.65, pitch = 0.0;
@@ -95,7 +96,8 @@ void usage() {
   std::cerr << "usage: track run (--video F | --images DIR) --backend {onnx,trt} --model M\n"
                "       [--calib KITTI_CALIB] [--oxts KITTI_OXTS] [--fps 10] [--out demo.mp4 |\n"
                "       --out-dir DIR] [--label-map coco|kitti] [--motion cv|ctrv] [--realtime]\n"
-               "       [--max-frames N] [--score-thr 0.4] [--cam-height 1.65] [--pitch 0]\n";
+               "       [--max-frames N] [--score-thr 0.4] [--cam-height 1.65] [--pitch 0]\n"
+               "       [--kitti-out results.txt]  (KITTI tracking format, for TrackEval)\n";
 }
 
 }  // namespace
@@ -120,6 +122,7 @@ int main(int argc, char** argv) {
     else if (k == "--model") a.model = next();
     else if (k == "--out") a.out = next();
     else if (k == "--out-dir") a.out_dir = next();
+    else if (k == "--kitti-out") a.kitti_out = next();
     else if (k == "--label-map") a.label_map = next();
     else if (k == "--motion") a.motion = next();
     else if (k == "--fps") a.fps = std::stod(next());
@@ -211,11 +214,14 @@ int main(int argc, char** argv) {
     MultiObjectTracker tracker(tp);
     std::unique_ptr<BevRenderer> bev;  // created at the first frame, square with its height
     FILE* enc = nullptr;
+    std::unique_ptr<std::ofstream> kitti_file;
+    if (!a.kitti_out.empty()) kitti_file = std::make_unique<std::ofstream>(a.kitti_out);
     int n = 0;
     std::vector<double> e2e;
     while (auto d = q_dets.pop()) {
       const Pose2 pose = d->frame.index < static_cast<int>(poses.size()) ? poses[d->frame.index] : Pose2{};
       std::vector<Detection> dets3d;
+      std::vector<const Box2D*> det_box;  // 2-D box behind each lifted detection
       ImageU8 cam_img = d->frame.img;
       for (const auto& b : d->boxes) {
         const int cls = tracker_class(a.label_map, b.label);
@@ -223,9 +229,22 @@ int main(int argc, char** argv) {
         draw_rect(cam_img, static_cast<int>(b.x1), static_cast<int>(b.y1), static_cast<int>(b.x2),
                   static_cast<int>(b.y2), {255, 255, 0}, 2);
         const auto l = lift_box(cam, b.x1, b.y1, b.x2, b.y2, 2.0, center_offset(cls));
-        if (l) dets3d.push_back({l->ground, l->cov, cls, b.score});
+        if (l) {
+          dets3d.push_back({l->ground, l->cov, cls, b.score});
+          det_box.push_back(&b);
+        }
       }
       const auto tracks = tracker.step(dets3d, 1.0 / a.fps, pose);
+      if (kitti_file) {
+        for (const auto& t : tracks) {
+          if (t.det_index < 0) continue;  // the 2-D benchmark needs a box: skip coasting tracks
+          const Box2D& b = *det_box[t.det_index];
+          *kitti_file << format_kitti_track_row({d->frame.index, t.id, t.cls, b.x1, b.y1, b.x2,
+                                                 b.y2, b.score, pose.apply_inverse(t.pos)},
+                                                cam)
+                      << "\n";
+        }
+      }
       const double lat =
           std::chrono::duration<double, std::milli>(Clock::now() - d->frame.captured).count();
       e2e.push_back(lat);

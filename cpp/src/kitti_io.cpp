@@ -1,6 +1,7 @@
 #include "rt3d/kitti_io.hpp"
 
 #include <cmath>
+#include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -61,6 +62,25 @@ std::vector<Pose2> read_oxts_poses(const std::string& path) {
     if (!r.empty()) rows.push_back(std::move(r));
   }
   return oxts_to_poses(rows);
+}
+
+}  // namespace rt3d
+
+namespace rt3d {
+
+std::string format_kitti_track_row(const KittiTrackRow& r, const PinholeCamera& cam) {
+  static const char* kNames[] = {"Car", "Pedestrian", "Cyclist"};
+  static const double kDims[3][3] = {{1.53, 1.63, 3.88}, {1.76, 0.66, 0.84}, {1.74, 0.60, 1.76}};
+  const int c = (r.cls >= 0 && r.cls < 3) ? r.cls : 0;
+  // Camera coordinates of the bottom centre (KITTI location convention).
+  const Eigen::Vector3d p = ground_to_camera(cam, r.ego_pos);
+  const double alpha = -std::atan2(p.x(), p.z());  // viewing angle with unknown heading
+  char buf[256];
+  std::snprintf(buf, sizeof(buf),
+                "%d %d %s -1 -1 %.4f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.4f %.4f",
+                r.frame, r.id, kNames[c], alpha, r.x1, r.y1, r.x2, r.y2, kDims[c][0], kDims[c][1],
+                kDims[c][2], p.x(), p.y(), p.z(), 0.0, r.score);
+  return buf;
 }
 
 }  // namespace rt3d

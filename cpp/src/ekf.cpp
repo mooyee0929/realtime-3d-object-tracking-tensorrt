@@ -116,7 +116,10 @@ Eigen::MatrixXd Ekf::process_noise(double dt) const {
   Eigen::Matrix2d Qn = Eigen::Matrix2d::Zero();
   Qn(0, 0) = qa;
   Qn(1, 1) = qw;
-  return G * Qn * G.transpose();
+  Eigen::MatrixXd Q = G * Qn * G.transpose();
+  Q(0, 0) += noise_.ctrv_pos_std * noise_.ctrv_pos_std * dt;
+  Q(1, 1) += noise_.ctrv_pos_std * noise_.ctrv_pos_std * dt;
+  return Q;
 }
 
 void Ekf::predict(double dt) {

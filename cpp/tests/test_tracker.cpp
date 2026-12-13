@@ -111,3 +111,13 @@ TEST_CASE("tracker: Mahalanobis gate rejects far detections") {
   REQUIRE(all[0].id == id);
   REQUIRE(all[0].misses == 1);
 }
+
+TEST_CASE("tracker: reports which detection updated each track") {
+  TrackerParams p;
+  p.min_hits = 1;
+  MultiObjectTracker t(p);
+  t.step({det(10, 0), det(20, 5)}, 0.1, {});
+  const auto out = t.step({det(20.1, 5), det(10.1, 0)}, 0.1, {});
+  REQUIRE(out.size() == 2);
+  for (const auto& s : out) REQUIRE(s.det_index == (s.pos.x() > 15 ? 0 : 1));
+}

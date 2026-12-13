@@ -98,7 +98,8 @@ class Sim {
   }
 
   std::optional<Projected> project_box(const Obj& o, int idx) const {
-    const PinholeCamera& cam = cfg_.camera;
+    PinholeCamera cam = cfg_.camera;
+    cam.pitch += cfg_.camera_pitch_error;
     const double c = std::cos(o.yaw), s = std::sin(o.yaw);
     double x1 = 1e18, y1 = 1e18, x2 = -1e18, y2 = -1e18;
     for (int k = 0; k < 8; ++k) {
@@ -217,6 +218,31 @@ void finish(std::vector<RangeBucketError>& b) {
 }
 }  // namespace
 
+std::optional<LiftedPoint> lift_detection(const PinholeCamera& cam, const SimBox& b,
+                                          double pixel_std, const LiftParams& lp,
+                                          double max_range) {
+  const bool car = b.cls == kCar;
+  const double off = car ? lp.center_offset_car : lp.center_offset_ped;
+  const double H = car ? lp.height_car : lp.height_ped;
+  const double Hs = car ? lp.height_car_std : lp.height_ped_std;
+  const double px = std::max(pixel_std, 0.5);  // never claim a perfect box
+  auto ground = [&] { return lift_box(cam, b.x1, b.y1, b.x2, b.y2, px, off, max_range); };
+  auto height = [&] {
+    return lift_box_height_prior(cam, b.x1, b.y1, b.x2, b.y2, H, Hs, px, off, max_range);
+  };
+  switch (lp.method) {
+    case LiftMethod::GroundPlane: return ground();
+    case LiftMethod::HeightPrior: return height();
+    case LiftMethod::Fused: {
+      const auto g = ground();
+      const auto h = height();
+      if (g && h) return fuse(*g, *h);
+      return g ? g : h;
+    }
+  }
+  return std::nullopt;
+}
+
 SimEvalResult evaluate_tracking(const std::vector<SimFrame>& frames, const SimConfig& cfg,
                                 const TrackerParams& tp, const LiftParams& lp,
                                 double match_threshold) {
@@ -229,9 +255,7 @@ SimEvalResult evaluate_tracking(const std::vector<SimFrame>& frames, const SimCo
   for (const auto& fr : frames) {
     std::vector<Detection> dets;
     for (const auto& b : fr.boxes) {
-      const double off = b.cls == kCar ? lp.center_offset_car : lp.center_offset_ped;
-      const auto l = lift_box(cfg.camera, b.x1, b.y1, b.x2, b.y2, cfg.pixel_std, off,
-                              cfg.max_range + 20.0);
+      const auto l = lift_detection(cfg.camera, b, cfg.pixel_std, lp, cfg.max_range + 20.0);
       if (!l) continue;
       dets.push_back({l->ground, l->cov, b.cls, 1.0f});
       if (b.gt_id >= 0) {

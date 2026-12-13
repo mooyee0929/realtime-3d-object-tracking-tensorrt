@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstdio>
 #include <fstream>
+#include <sstream>
 
 #include "rt3d/kitti_io.hpp"
 
@@ -33,4 +34,24 @@ TEST_CASE("kitti: OXTS poses for a vehicle driving north") {
   REQUIRE(poses[4].x == Catch::Approx(0.0).margin(1e-6));
   REQUIRE(poses[4].y == Catch::Approx(4 * 1.1132).epsilon(0.01));
   REQUIRE(poses[4].yaw == Catch::Approx(M_PI / 2));
+}
+
+TEST_CASE("kitti: tracking result row") {
+  PinholeCamera cam;
+  const auto s = format_kitti_track_row({3, 7, 0, 100, 150, 200, 220, 0.9f, {20.0, 2.0}}, cam);
+  std::istringstream ss(s);
+  int frame, id;
+  std::string type;
+  double trunc, occ, alpha, x1, y1, x2, y2, h, w, l, x, y, z, ry, score;
+  ss >> frame >> id >> type >> trunc >> occ >> alpha >> x1 >> y1 >> x2 >> y2 >> h >> w >> l >> x >>
+      y >> z >> ry >> score;
+  REQUIRE(frame == 3);
+  REQUIRE(id == 7);
+  REQUIRE(type == "Car");
+  REQUIRE(x2 == Catch::Approx(200));
+  // Ego (20 fwd, 2 left) -> camera (x right = -2, y down = camera height, z = 20).
+  REQUIRE(x == Catch::Approx(-2.0));
+  REQUIRE(y == Catch::Approx(1.65));
+  REQUIRE(z == Catch::Approx(20.0));
+  REQUIRE(score == Catch::Approx(0.9));
 }
