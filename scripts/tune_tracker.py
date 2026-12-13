@@ -146,6 +146,20 @@ def main() -> None:
         chosen[s] = max(names, key=lambda n: combine(per_seq[n], rest)["score"])
     loso_seq = {s: per_seq[chosen[s]][s] for s in seqs}
     loso = combine(loso_seq, seqs)
+    # Paired bootstrap over sequences: LOSO-tuned minus default, combined HOTA per resample.
+    rs = np.random.default_rng(0)
+    diffs = {"car": [], "pedestrian": []}
+    for _ in range(1000):
+        pick = [seqs[i] for i in rs.integers(0, len(seqs), len(seqs))]
+        # TrackEval combines by sequence name, so resampled duplicates get distinct keys.
+        tuned = combine({f"{s}#{k}": loso_seq[s] for k, s in enumerate(pick)}, [f"{s}#{k}" for k, s in enumerate(pick)])
+        base = combine({f"{s}#{k}": per_seq[names[0]][s] for k, s in enumerate(pick)}, [f"{s}#{k}" for k, s in enumerate(pick)])
+        for c in diffs:
+            diffs[c].append(tuned[c]["HOTA"] - base[c]["HOTA"])
+    loso["hota_gain_vs_default_ci95"] = {c: [float(np.quantile(v, 0.025)), float(np.quantile(v, 0.975))]
+                                         for c, v in diffs.items()}
+    loso["sequences_improved_car"] = sum(
+        1 for s in seqs if combine({s: loso_seq[s]}, [s])["car"]["HOTA"] > combine({s: per_seq[names[0]][s]}, [s])["car"]["HOTA"])
     best_all = max(names, key=lambda n: all_scores[n]["score"])
     default = names[0]
     picks = {n: sum(1 for s in seqs if chosen[s] == n) for n in set(chosen.values())}

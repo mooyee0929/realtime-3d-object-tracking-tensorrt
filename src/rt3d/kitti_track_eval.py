@@ -104,6 +104,63 @@ def run_tracker(track_bin: str, training: Path, seqs: list[str], dets: str, out_
     return usage
 
 
+def _rows(path: Path) -> dict[tuple[int, str], list[list[float]]]:
+    out: dict[tuple[int, str], list[list[float]]] = {}
+    if not path.exists():
+        return out
+    for line in path.read_text().splitlines():
+        f = line.split()
+        if len(f) < 17 or f[2] not in ("Car", "Pedestrian"):
+            continue
+        out.setdefault((int(f[0]), f[2]), []).append([float(x) for x in (f[6], f[7], f[8], f[9], f[13], f[15])])
+    return out
+
+
+def bev_error(training: Path, seqs: list[str], out_dir: Path) -> dict:
+    """3-D quality of the tracks, which the 2-D box benchmark does not see: every output row is
+    matched to the ground-truth box of its class with the highest image IoU (>= 0.5) in that
+    frame, and the BEV distance between the track's position and the labelled 3-D location is
+    collected (median / p90, by range for cars)."""
+    def iou(a, b):
+        iw = min(a[2], b[2]) - max(a[0], b[0])
+        ih = min(a[3], b[3]) - max(a[1], b[1])
+        if iw <= 0 or ih <= 0:
+            return 0.0
+        i = iw * ih
+        return i / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - i)
+
+    err = {"Car": [], "Pedestrian": []}
+    rng = []
+    for s in seqs:
+        gt: dict[tuple[int, str], list[list[float]]] = {}
+        for line in (training / "label_02" / f"{s}.txt").read_text().splitlines():
+            f = line.split()
+            if f[2] in ("Car", "Pedestrian"):
+                gt.setdefault((int(f[0]), f[2]), []).append(
+                    [float(x) for x in (f[6], f[7], f[8], f[9], f[13], f[15])])
+        for key, rows in _rows(out_dir / f"{s}.txt").items():
+            cands = gt.get(key, [])
+            for r in rows:
+                best = max(cands, key=lambda g: iou(r, g), default=None)
+                if best is None or iou(r, best) < 0.5:
+                    continue
+                e = float(np.hypot(r[4] - best[4], r[5] - best[5]))
+                err[key[1]].append(e)
+                if key[1] == "Car":
+                    rng.append((float(np.hypot(best[4], best[5])), e))
+    res = {}
+    for cls, v in err.items():
+        v = np.array(v)
+        res[cls.lower()] = {"n": int(v.size), "median_m": float(np.median(v)) if v.size else None,
+                            "p90_m": float(np.quantile(v, 0.9)) if v.size else None}
+    bins = {}
+    for lo, hi in ((0, 20), (20, 40), (40, 80)):
+        v = [e for r, e in rng if lo <= r < hi]
+        bins[f"{lo}-{hi}m"] = float(np.median(v)) if v else None
+    res["car"]["median_by_range_m"] = bins
+    return res
+
+
 def trackeval(gt: Path, trackers: Path, names: list[str], split: str) -> dict:
     for alias, typ in (("float", float), ("int", int), ("bool", bool)):
         if not hasattr(np, alias):
@@ -164,17 +221,19 @@ def main() -> None:
         usage[v] = run_tracker(a.track_bin, training, seqs, a.dets, trackers / v / "data", VARIANTS[v] + extra,
                                a.depth_root)
     metrics = trackeval(gt, trackers, variants, a.split)
+    bev = {v: bev_error(training, seqs, trackers / v / "data") for v in variants}
     res = {"name": a.name, "dets": a.dets, "split": a.split, "sequences": seqs, "extra_flags": extra,
            "depth_root": a.depth_root,
            "benchmark": "KITTI tracking 2D box (TrackEval Kitti2DBox), car + pedestrian",
-           "variants": [{"name": v, "flags": VARIANTS[v], **metrics[v],
+           "variants": [{"name": v, "flags": VARIANTS[v], **metrics[v], "track_bev_error": bev[v],
                          **({"lidar_usage": usage[v]} if usage[v] else {})} for v in variants]}
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(res, indent=2) + "\n")
     for v in variants:
         c, q = metrics[v]["car"], metrics[v]["pedestrian"]
         print(f"{a.name}/{v}: car HOTA {c['HOTA']:.3f} MOTA {c['MOTA']:.3f} IDF1 {c['IDF1']:.3f} "
-              f"IDSW {c['IDSW']} | ped HOTA {q['HOTA']:.3f} MOTA {q['MOTA']:.3f}")
+              f"IDSW {c['IDSW']} | ped HOTA {q['HOTA']:.3f} MOTA {q['MOTA']:.3f} | "
+              f"BEV err car {bev[v]['car']['median_m']} ped {bev[v]['pedestrian']['median_m']}")
 
 
 if __name__ == "__main__":

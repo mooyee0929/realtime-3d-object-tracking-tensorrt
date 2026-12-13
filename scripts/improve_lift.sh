@@ -7,9 +7,10 @@
 #      training sequences with oracle boxes (TrackEval).
 #   3. lift_eval (val): BEV error vs the labelled 3-D centre, by range bin.
 #   4. TrackEval (val) with the cached TensorRT FP16 detections.
-# Usage: scripts/improve_lift.sh <name> <depth dir>   (run from the repository root, CPU only)
+# Usage: scripts/improve_lift.sh <name> <depth dir> [track]   (repository root, CPU only)
+#   "track" reruns only step 4 with the parameters already fitted (results/.../params.txt).
 set -euo pipefail
-NAME="$1"; DEPTH="$2"
+NAME="$1"; DEPTH="$2"; ONLY="${3:-}"
 source scripts/env_greatlakes.sh
 PY="$RT3D_PY"
 export PYTHONPATH=src
@@ -22,6 +23,7 @@ seqs() { "$PY" -c "from rt3d.kitti import TRACKING_${1}_SEQS as s; print(','.joi
 DESIGNS="near:fixed mode:fixed near:extent mode:extent"
 spec() { local o=""; for d in $DESIGNS; do o="$o,$d:$1:$2"; done; echo "${o#,}"; }
 LE=("$BIN/lift_eval" --kitti-root "$KITTI_ROOT" --points-from-depth "$DEPTH")
+if [ "$ONLY" != track ]; then
 "${LE[@]}" --seqs "$(seqs TRAIN)" --lidar-variants "$(spec 0 0)" --out "$OUT/lift_train_uncalibrated.json"
 CAL="$("$PY" scripts/lidar_design.py calibrate "$OUT/lift_train_uncalibrated.json")"
 "${LE[@]}" --seqs "$(seqs TRAIN)" --lidar-variants "$CAL" --out "$OUT/lift_train.json"
@@ -39,6 +41,8 @@ read -r -a FUSION < <("$PY" scripts/lidar_design.py choose-fusion "$OUT/fusion_s
 FLAGS+=("${FUSION[@]}")
 echo "${FLAGS[*]}" | tee "$OUT/params.txt"
 "${LE[@]}" --seqs "$(seqs VAL)" "${FLAGS[@]}" --lidar-variants "$CAL" --out "$OUT/lift_val.json"
+fi
+read -r -a FLAGS < "$OUT/params.txt"
 DETS=results/raw/kitti_dets/trt_fp16
 "$PY" -m rt3d.kitti_track_eval --dets "$DETS" --name "trt_fp16_$NAME" \
   --variants cv_lift_height_prior,depth --depth-root "$DEPTH" --extra "${FLAGS[*]}" \
