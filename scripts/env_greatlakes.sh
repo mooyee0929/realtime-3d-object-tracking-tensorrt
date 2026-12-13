@@ -7,7 +7,7 @@ if command -v module >/dev/null 2>&1; then
     module load cuda/11.8.0 tensorrt/11.8-v8.6.1 >/dev/null 2>&1
     # The TensorRT module prepends its Python 3.10 site-packages (with an incompatible `onnx`)
     # to PYTHONPATH; only the C++ library is used here, so drop those entries.
-    PYTHONPATH="$(echo "${PYTHONPATH:-}" | tr ':' '\n' | grep -v '/tensorrt/' | paste -sd: -)"
+    PYTHONPATH="$(echo "${PYTHONPATH:-}" | tr ':' '\n' | { grep -v '/tensorrt/' || true; } | paste -sd: -)"
     export PYTHONPATH
   fi
 fi
