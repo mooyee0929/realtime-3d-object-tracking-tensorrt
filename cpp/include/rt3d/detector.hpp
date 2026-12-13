@@ -4,14 +4,23 @@
 #pragma once
 
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
+
+#include "rt3d/image.hpp"
 
 namespace rt3d {
 
 struct InferTimes {
   double h2d_ms = 0, compute_ms = 0, d2h_ms = 0;  // backend-internal stages (GPU backends)
+  double preprocess_ms = 0;                      // device preprocessing (infer_image only)
   double total_ms = 0;                           // wall time of infer()
+};
+
+// Options of the device-side fast path (TensorRT backend).
+struct DeviceOptions {
+  bool cuda_graph = false;  // replay H2D + preprocessing + network + D2H as one CUDA graph
 };
 
 class Detector {
@@ -23,6 +32,15 @@ class Detector {
   // Bytes of device memory the backend allocated (engine weights, activations, I/O); -1 if
   // not applicable (CPU backends).
   virtual double device_memory_mb() const { return -1.0; }
+  // Fast path: takes the decoded image and runs the preprocessing on the device (uploads
+  // uint8 HWC instead of the float CHW tensor). Same outputs as preprocess_bilinear_chw +
+  // infer() up to float rounding. Backends without it throw.
+  virtual bool has_device_preprocess() const { return false; }
+  virtual void infer_image(const ImageU8& img, float* logits, float* boxes, InferTimes* times) {
+    (void)img, (void)logits, (void)boxes, (void)times;
+    throw std::runtime_error(name() + " has no device preprocessing");
+  }
+  virtual void set_device_options(const DeviceOptions&) {}
   int input_w() const { return in_w_; }
   int input_h() const { return in_h_; }
   int num_queries() const { return queries_; }

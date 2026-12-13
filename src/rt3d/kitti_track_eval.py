@@ -52,6 +52,16 @@ VARIANTS.update({
     "cv_lidar_only_16beams": [*_LIDAR, "--lidar-mode", "only", "--lidar-beams", "16"],
 })
 LIDAR_VARIANTS = [v for v in VARIANTS if v not in CAMERA_VARIANTS]
+
+# Camera-only dense depth (stereo or monocular network, rt3d.depth_maps) as the point source of
+# the same lifting code; "{depth}" becomes <--depth-root>/<seq>.u16.
+_DEPTH = ["--depth-file", "{depth}"]
+VARIANTS.update({
+    "cv_depth_only": [*_DEPTH, "--lidar-mode", "only"],
+    "cv_depth_fusion": [*_DEPTH, "--lift", "height"],
+    "ctrv_depth_fusion": [*_DEPTH, "--lift", "height", "--motion", "ctrv"],
+})
+DEPTH_VARIANTS = ["cv_depth_only", "cv_depth_fusion", "ctrv_depth_fusion"]
 _LIDAR_LOG = re.compile(r"lidar \(\w+, \d+ beams\): (\d+) boxes from LiDAR, (\d+) from camera, (\d+) scans missing")
 
 DEFAULT_WORK = os.environ.get("RT3D_WORK", os.path.expandvars("/scratch/cse595f26_class_root/cse595f26_class/$USER/rt3d"))
@@ -70,7 +80,7 @@ def make_gt_folder(training: Path, seqs: list[str], gt: Path, split: str) -> Non
 
 
 def run_tracker(track_bin: str, training: Path, seqs: list[str], dets: str, out_dir: Path,
-                flags: list[str]) -> dict | None:
+                flags: list[str], depth_root: str | None = None) -> dict | None:
     """Runs track_dets per sequence; for LiDAR variants returns how many boxes used LiDAR."""
     out_dir.mkdir(parents=True, exist_ok=True)
     usage = None
@@ -78,7 +88,10 @@ def run_tracker(track_bin: str, training: Path, seqs: list[str], dets: str, out_
         det_file = training / "label_02" / f"{s}.txt" if dets == "oracle" else Path(dets) / f"{s}.txt"
         cmd = [track_bin, "--dets", str(det_file), "--calib", str(training / "calib" / f"{s}.txt"),
                "--oxts", str(training / "oxts" / f"{s}.txt"), "--out", str(out_dir / f"{s}.txt"),
-               *[f.replace("{velodyne}", str(training / "velodyne" / s)) for f in flags]]
+               *[f.replace("{velodyne}", str(training / "velodyne" / s))
+                  .replace("{depth}", f"{depth_root}/{s}.u16") for f in flags]]
+        if depth_root is None and "{depth}" in " ".join(flags):
+            raise SystemExit("depth variants need --depth-root")
         r = subprocess.run(cmd, check=True, capture_output=True, text=True)
         m = _LIDAR_LOG.search(r.stderr)
         if m:
@@ -130,6 +143,7 @@ def main() -> None:
                    help="comma list; 'lidar' expands to the M3b LiDAR variants")
     p.add_argument("--extra", default="", help="extra track_dets flags for every variant")
     p.add_argument("--track-bin", default="build/track_dets")
+    p.add_argument("--depth-root", default=None, help="directory of <seq>.u16 depth maps")
     p.add_argument("--work", default=DEFAULT_WORK)
     p.add_argument("--out", required=True)
     a = p.parse_args()
@@ -142,13 +156,16 @@ def main() -> None:
     gt = work / f"gt_{a.split}"
     make_gt_folder(training, seqs, gt, a.split)
     trackers = work / "trackers" / a.name
-    variants = [x for v in a.variants.split(",") for x in (LIDAR_VARIANTS if v == "lidar" else [v])]
+    groups = {"lidar": LIDAR_VARIANTS, "depth": DEPTH_VARIANTS}
+    variants = [x for v in a.variants.split(",") for x in groups.get(v, [v])]
     extra = a.extra.split() if a.extra else []
     usage = {}
     for v in variants:
-        usage[v] = run_tracker(a.track_bin, training, seqs, a.dets, trackers / v / "data", VARIANTS[v] + extra)
+        usage[v] = run_tracker(a.track_bin, training, seqs, a.dets, trackers / v / "data", VARIANTS[v] + extra,
+                               a.depth_root)
     metrics = trackeval(gt, trackers, variants, a.split)
     res = {"name": a.name, "dets": a.dets, "split": a.split, "sequences": seqs, "extra_flags": extra,
+           "depth_root": a.depth_root,
            "benchmark": "KITTI tracking 2D box (TrackEval Kitti2DBox), car + pedestrian",
            "variants": [{"name": v, "flags": VARIANTS[v], **metrics[v],
                          **({"lidar_usage": usage[v]} if usage[v] else {})} for v in variants]}

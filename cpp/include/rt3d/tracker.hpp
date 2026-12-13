@@ -26,7 +26,15 @@ struct Detection {
   Eigen::Matrix2d cov;  // ego frame [m^2]
   int cls = 0;
   float score = 1.0f;
+  // Image box (x1, y1, x2, y2) [px]; used only when TrackerParams::iou_weight > 0.
+  Eigen::Vector4d box = Eigen::Vector4d::Zero();
+  // Low-confidence detection (ByteTrack-style second stage): may update a confirmed track that
+  // found no high-confidence match, never starts a track.
+  bool low = false;
 };
+
+// Intersection over union of two (x1, y1, x2, y2) boxes.
+double box_iou(const Eigen::Vector4d& a, const Eigen::Vector4d& b);
 
 struct TrackerParams {
   MotionModel model = MotionModel::ConstantVelocity;
@@ -39,6 +47,10 @@ struct TrackerParams {
   int max_misses = 3;                 // consecutive misses before deletion
   double min_extra_cov = 0.05;        // [m^2] added to R for unmodelled lifting error
   int output_coasting = 1;            // also report confirmed tracks missed for <= N frames
+  // Association cost = Mahalanobis^2 + iou_weight * (1 - IoU(track's last image box, detection
+  // box)); 0 = BEV distance only. Pairs below iou_gate are forbidden (0 = no IoU gate).
+  double iou_weight = 0.0;
+  double iou_gate = 0.0;
 };
 
 struct TrackState {
@@ -80,6 +92,7 @@ class MultiObjectTracker {
     Eigen::Vector2d first_pos;
     bool motion_initialized = false;
     int det_index = -1;
+    Eigen::Vector4d box = Eigen::Vector4d::Zero();
   };
   TrackState to_state(const Track& t) const;
 
