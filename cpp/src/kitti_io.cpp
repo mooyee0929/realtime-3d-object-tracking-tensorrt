@@ -106,8 +106,7 @@ std::vector<KittiBox> read_kitti_boxes(const std::string& path) {
     if (!(ss >> b.frame >> b.track_id >> b.type >> trunc >> b.occluded >> alpha >> b.x1 >> b.y1 >>
           b.x2 >> b.y2))
       continue;
-    double skip;
-    for (int k = 0; k < 7; ++k) ss >> skip;  // h w l x y z ry
+    ss >> b.h3 >> b.w3 >> b.l3 >> b.x3 >> b.y3 >> b.z3 >> b.ry;
     if (!(ss >> b.score)) b.score = 1.0f;
     b.cls = kitti_class(b.type);
     out.push_back(b);

@@ -36,7 +36,8 @@ add_library(rt3d_core
   cpp/src/image.cpp
   cpp/src/postprocess.cpp
   cpp/src/bev_render.cpp
-  cpp/src/kitti_io.cpp)
+  cpp/src/kitti_io.cpp
+  cpp/src/lidar.cpp)
 target_include_directories(rt3d_core PUBLIC cpp/include third_party)
 target_link_libraries(rt3d_core PUBLIC Eigen3::Eigen Threads::Threads)
 target_compile_options(rt3d_core PRIVATE -Wall -Wextra)
@@ -45,6 +46,8 @@ add_executable(sim_eval cpp/apps/sim_eval.cpp)
 target_link_libraries(sim_eval PRIVATE rt3d_core)
 add_executable(track_dets cpp/apps/track_dets.cpp)
 target_link_libraries(track_dets PRIVATE rt3d_core)
+add_executable(lift_eval cpp/apps/lift_eval.cpp)
+target_link_libraries(lift_eval PRIVATE rt3d_core)
 
 # Detector backends. rt3d_detect always exists (the factory reports missing backends at run
 # time); TensorRT and ONNX Runtime sources are added when enabled.
@@ -111,7 +114,8 @@ if(RT3D_BUILD_TESTS)
     cpp/tests/test_queue.cpp
     cpp/tests/test_image.cpp
     cpp/tests/test_postprocess.cpp
-    cpp/tests/test_kitti_io.cpp)
+    cpp/tests/test_kitti_io.cpp
+    cpp/tests/test_lidar.cpp)
   target_link_libraries(rt3d_tests PRIVATE rt3d_core Catch2::Catch2WithMain)
   include(CTest)
   include(${catch2_SOURCE_DIR}/extras/Catch.cmake)

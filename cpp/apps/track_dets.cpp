@@ -6,12 +6,23 @@
 //       --out results/0001.txt [--motion cv|ctrv] [--no-ego-comp] [--euclidean-gate]
 //       [--lift ground|height|fused] [--min-hits 2] [--score-thr 0.4] [--pixel-std 2]
 //       [--oracle-noise PX] [--oracle-drop P] [--seed S]
+//       [--lidar-dir velodyne/0001 [--lidar-mode fusion|only] [--lidar-beams 64]
+//        [--lidar-min-points 5] [--lidar-offset-car M] [--lidar-offset-ped M]
+//        [--lidar-std-car ALONG,ACROSS] [--lidar-std-ped ALONG,ACROSS]]
+//
+// With --lidar-dir, each frame's Velodyne scan is projected into the image. "fusion" (late
+// camera-LiDAR fusion) uses the LiDAR position and its measurement noise when the box has at
+// least --lidar-min-points clustered points and the camera lift (--lift) otherwise; "only"
+// drops boxes without enough points (LiDAR-depth upper bound). --lidar-beams 32/16 emulates
+// sparser sensors by keeping every 2nd/4th approximate laser ring.
 //
 // Output: KITTI tracking rows (TrackEval Kitti2DBox format) for confirmed tracks that were
 // updated by a detection in that frame, using that detection's 2-D box.
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
+#include <optional>
 #include <fstream>
 #include <iostream>
 #include <map>
@@ -20,6 +31,7 @@
 #include <vector>
 
 #include "rt3d/kitti_io.hpp"
+#include "rt3d/lidar.hpp"
 #include "rt3d/lifting.hpp"
 #include "rt3d/tracker.hpp"
 
@@ -33,6 +45,9 @@ int main(int argc, char** argv) {
   double score_thr = 0.4, pixel_std = 2.0, oracle_noise = 0.0, oracle_drop = 0.0;
   double cam_height = 1.65, gate = -1;
   unsigned seed = 0;
+  std::string lidar_dir, lidar_mode = "fusion";
+  int lidar_beams = 64;
+  LidarLiftParams llp;
   for (int i = 1; i < argc; ++i) {
     auto next = [&]() -> std::string {
       if (i + 1 >= argc) throw std::runtime_error(std::string("missing value for ") + argv[i]);
@@ -56,6 +71,10 @@ int main(int argc, char** argv) {
     else if (k == "--oracle-noise") oracle_noise = std::stod(next());
     else if (k == "--oracle-drop") oracle_drop = std::stod(next());
     else if (k == "--seed") seed = static_cast<unsigned>(std::stoul(next()));
+    else if (k == "--lidar-dir") lidar_dir = next();
+    else if (k == "--lidar-mode") lidar_mode = next();
+    else if (k == "--lidar-beams") lidar_beams = std::stoi(next());
+    else if (parse_lidar_flag(k, next, llp)) continue;
     else {
       std::cerr << "unknown argument " << k << "\n";
       return 2;
@@ -88,6 +107,13 @@ int main(int argc, char** argv) {
     lp.method = lift == "height" ? LiftMethod::HeightPrior
                 : lift == "fused" ? LiftMethod::Fused
                                   : LiftMethod::GroundPlane;
+    if (lidar_mode != "fusion" && lidar_mode != "only")
+      throw std::runtime_error("--lidar-mode must be fusion or only");
+    const bool use_lidar = !lidar_dir.empty();
+    LidarCalib lcal;
+    if (use_lidar) lcal = read_lidar_calib(calib);
+    long n_lidar = 0, n_camera = 0, n_scans_missing = 0;
+    double lidar_ms = 0;
     MultiObjectTracker tracker(tp);
     std::mt19937 rng(seed);
     std::normal_distribution<double> noise(0.0, oracle_noise > 0 ? oracle_noise : 1.0);
@@ -98,6 +124,23 @@ int main(int argc, char** argv) {
     for (int fr = 0; fr < n_frames; ++fr) {
       std::vector<Detection> dets;
       std::vector<KittiBox> used;
+      std::vector<ImagePoint> pts;
+      bool have_scan = false;
+      if (use_lidar) {
+        char name[32];
+        std::snprintf(name, sizeof(name), "/%06d.bin", fr);
+        std::ifstream probe(lidar_dir + name);
+        if (probe) {
+          const auto t0 = std::chrono::steady_clock::now();
+          pts = project_scan(read_velodyne_bin(lidar_dir + name), lcal, cam.width, cam.height,
+                             lidar_beams);
+          lidar_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0)
+                          .count();
+          have_scan = true;
+        } else {
+          ++n_scans_missing;
+        }
+      }
       for (KittiBox b : by_frame[fr]) {
         if (b.cls < 0 || b.score < score_thr) continue;
         if (oracle_drop > 0 && drop(rng)) continue;
@@ -107,7 +150,16 @@ int main(int argc, char** argv) {
           b.x2 += static_cast<float>(noise(rng));
           b.y2 += static_cast<float>(noise(rng));
         }
-        const auto l = lift_box_with(cam, b.x1, b.y1, b.x2, b.y2, b.cls, pixel_std, lp);
+        std::optional<LiftedPoint> l;
+        if (have_scan) l = lift_box_lidar(cam, pts, b.x1, b.y1, b.x2, b.y2, b.cls, llp).lifted;
+        if (l) {
+          ++n_lidar;
+        } else if (use_lidar && lidar_mode == "only") {
+          continue;
+        } else {
+          l = lift_box_with(cam, b.x1, b.y1, b.x2, b.y2, b.cls, pixel_std, lp);
+          if (l) ++n_camera;
+        }
         if (!l) continue;  // above the horizon or beyond range
         dets.push_back({l->ground, l->cov, b.cls, b.score});
         used.push_back(b);
@@ -128,6 +180,11 @@ int main(int argc, char** argv) {
     }
     std::cerr << "frames " << n_frames << ", mean tracker step " << step_us / std::max(1, n_frames)
               << " us\n";
+    if (use_lidar)
+      std::cerr << "lidar (" << lidar_mode << ", " << lidar_beams << " beams): " << n_lidar
+                << " boxes from LiDAR, " << n_camera << " from camera, " << n_scans_missing
+                << " scans missing, projection " << lidar_ms / std::max(1, n_frames)
+                << " ms/frame\n";
   } catch (const std::exception& e) {
     std::cerr << "error: " << e.what() << "\n";
     return 1;

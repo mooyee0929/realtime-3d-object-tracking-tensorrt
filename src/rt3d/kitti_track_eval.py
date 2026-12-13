@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -36,6 +37,22 @@ VARIANTS: dict[str, list[str]] = {
     "cv_lift_fused": ["--lift", "fused"],
     "cv_min_hits_3": ["--min-hits", "3"],
 }
+CAMERA_VARIANTS = list(VARIANTS)
+
+# M3b, need training/velodyne/<seq>/<frame>.bin. "{velodyne}" becomes that sequence's directory.
+# fusion: LiDAR position (and LiDAR measurement noise) when the box has >= 5 clustered points,
+# else the camera height-prior lift; only: boxes without enough points are dropped.
+_LIDAR = ["--lidar-dir", "{velodyne}"]
+VARIANTS.update({
+    "cv_lidar_only": [*_LIDAR, "--lidar-mode", "only"],
+    "cv_fusion": [*_LIDAR, "--lift", "height"],
+    "ctrv_fusion": [*_LIDAR, "--lift", "height", "--motion", "ctrv"],
+    "cv_fusion_32beams": [*_LIDAR, "--lift", "height", "--lidar-beams", "32"],
+    "cv_fusion_16beams": [*_LIDAR, "--lift", "height", "--lidar-beams", "16"],
+    "cv_lidar_only_16beams": [*_LIDAR, "--lidar-mode", "only", "--lidar-beams", "16"],
+})
+LIDAR_VARIANTS = [v for v in VARIANTS if v not in CAMERA_VARIANTS]
+_LIDAR_LOG = re.compile(r"lidar \(\w+, \d+ beams\): (\d+) boxes from LiDAR, (\d+) from camera, (\d+) scans missing")
 
 DEFAULT_WORK = os.environ.get("RT3D_WORK", "/scratch/cse595f26_class_root/cse595f26_class/fsyang/rt3d")
 
@@ -53,13 +70,25 @@ def make_gt_folder(training: Path, seqs: list[str], gt: Path, split: str) -> Non
 
 
 def run_tracker(track_bin: str, training: Path, seqs: list[str], dets: str, out_dir: Path,
-                flags: list[str]) -> None:
+                flags: list[str]) -> dict | None:
+    """Runs track_dets per sequence; for LiDAR variants returns how many boxes used LiDAR."""
     out_dir.mkdir(parents=True, exist_ok=True)
+    usage = None
     for s in seqs:
         det_file = training / "label_02" / f"{s}.txt" if dets == "oracle" else Path(dets) / f"{s}.txt"
         cmd = [track_bin, "--dets", str(det_file), "--calib", str(training / "calib" / f"{s}.txt"),
-               "--oxts", str(training / "oxts" / f"{s}.txt"), "--out", str(out_dir / f"{s}.txt"), *flags]
-        subprocess.run(cmd, check=True, capture_output=True)
+               "--oxts", str(training / "oxts" / f"{s}.txt"), "--out", str(out_dir / f"{s}.txt"),
+               *[f.replace("{velodyne}", str(training / "velodyne" / s)) for f in flags]]
+        r = subprocess.run(cmd, check=True, capture_output=True, text=True)
+        m = _LIDAR_LOG.search(r.stderr)
+        if m:
+            usage = usage or {"boxes_lidar": 0, "boxes_camera": 0, "scans_missing": 0}
+            for k, g in zip(usage, m.groups()):
+                usage[k] += int(g)
+    if usage:
+        n = usage["boxes_lidar"] + usage["boxes_camera"]
+        usage["lidar_fraction"] = usage["boxes_lidar"] / n if n else None
+    return usage
 
 
 def trackeval(gt: Path, trackers: Path, names: list[str], split: str) -> dict:
@@ -97,7 +126,8 @@ def main() -> None:
     p.add_argument("--split", choices=("val", "train", "all"), default="val")
     p.add_argument("--dets", required=True, help="'oracle' or a directory of <seq>.txt detections")
     p.add_argument("--name", required=True)
-    p.add_argument("--variants", default=",".join(VARIANTS))
+    p.add_argument("--variants", default=",".join(CAMERA_VARIANTS),
+                   help="comma list; 'lidar' expands to the M3b LiDAR variants")
     p.add_argument("--extra", default="", help="extra track_dets flags for every variant")
     p.add_argument("--track-bin", default="build/track_dets")
     p.add_argument("--work", default=DEFAULT_WORK)
@@ -112,14 +142,16 @@ def main() -> None:
     gt = work / f"gt_{a.split}"
     make_gt_folder(training, seqs, gt, a.split)
     trackers = work / "trackers" / a.name
-    variants = a.variants.split(",")
+    variants = [x for v in a.variants.split(",") for x in (LIDAR_VARIANTS if v == "lidar" else [v])]
     extra = a.extra.split() if a.extra else []
+    usage = {}
     for v in variants:
-        run_tracker(a.track_bin, training, seqs, a.dets, trackers / v / "data", VARIANTS[v] + extra)
+        usage[v] = run_tracker(a.track_bin, training, seqs, a.dets, trackers / v / "data", VARIANTS[v] + extra)
     metrics = trackeval(gt, trackers, variants, a.split)
     res = {"name": a.name, "dets": a.dets, "split": a.split, "sequences": seqs, "extra_flags": extra,
            "benchmark": "KITTI tracking 2D box (TrackEval Kitti2DBox), car + pedestrian",
-           "variants": [{"name": v, "flags": VARIANTS[v], **metrics[v]} for v in variants]}
+           "variants": [{"name": v, "flags": VARIANTS[v], **metrics[v],
+                         **({"lidar_usage": usage[v]} if usage[v] else {})} for v in variants]}
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(res, indent=2) + "\n")
     for v in variants:

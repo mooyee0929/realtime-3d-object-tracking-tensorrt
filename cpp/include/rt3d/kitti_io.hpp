@@ -43,6 +43,9 @@ struct KittiBox {
   std::string type;
   int occluded;
   float x1, y1, x2, y2, score;  // score = 1 for ground truth
+  // 3-D box in the rectified camera frame (label files; -1 / -1000 placeholders in detections):
+  // dimensions h w l [m], bottom-centre location x y z [m], rotation ry [rad].
+  float h3 = -1, w3 = -1, l3 = -1, x3 = -1000, y3 = -1000, z3 = -1000, ry = -10;
 };
 int kitti_class(const std::string& type);
 std::vector<KittiBox> read_kitti_boxes(const std::string& path);

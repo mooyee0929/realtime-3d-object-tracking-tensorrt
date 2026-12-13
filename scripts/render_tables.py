@@ -24,7 +24,8 @@ def f(x, fmt="{:.2f}", none="–"):
 def deployment_rows(coco, parity, lat):
     ref_ap = coco.get("torch_fp32", {}).get("coco_bbox", {}).get("AP")
     tags = sorted({m.group(1) for k in list(lat) + list(coco)
-                   for m in [re.match(r"trt_(.+)_(fp32|fp16|int8)$", k)] if m})
+                   for m in [re.match(r"trt_(.+)_(fp32|fp16|int8)$", k)]
+                   if m and not m.group(1).startswith("kitti")})
     rows = [("PyTorch FP32 (reference)", "CPU", "torch_fp32", None, None),
              ("PyTorch FP32, HF/PIL preprocessing", "CPU", "torch_hfpre_fp32", None, None),
              ("ONNX Runtime C++ (CPU EP)", "CPU", "ort_cpu_cpp", "ort_cpu_cpp", "ort_cpu_cpp")]
@@ -58,6 +59,119 @@ def deployment_rows(coco, parity, lat):
             f"{e2e['p50']:.2f} / {e2e['p99']:.2f}" if e2e else "–",
             f(mem, "{:.0f}") if mem is not None and mem >= 0 else "–",
         ]) + " |")
+    return out
+
+
+TRACK_RUNS = [  # (file stem, description), rendered in this order when present
+    ("oracle_clean", "ground-truth boxes"),
+    ("oracle_noisy", "ground-truth boxes, 2 px edge noise, 10% dropped"),
+    ("oracle_clean_lidar", "ground-truth boxes"),
+    ("oracle_noisy_lidar", "ground-truth boxes, 2 px edge noise, 10% dropped"),
+    ("track_torch_fp32", "fine-tuned RT-DETR, PyTorch FP32"),
+    ("track_trt_fp32", "fine-tuned RT-DETR, TensorRT FP32 (C++)"),
+    ("track_trt_fp16", "fine-tuned RT-DETR, TensorRT FP16 (C++)"),
+    ("track_trt_int8", "fine-tuned RT-DETR, TensorRT INT8 (C++)"),
+    ("track_trt_fp16_lidar", "fine-tuned RT-DETR, TensorRT FP16 (C++)"),
+]
+LIFT_METHODS = ["camera_ground", "camera_height_prior", "camera_fused", "lidar_64", "lidar_32",
+                "lidar_16", "fusion_64", "fusion_32", "fusion_16"]
+
+
+def kitti_sections() -> list[str]:
+    K = R / "kitti"
+    out: list[str] = []
+    ft = K / "finetune_metrics.jsonl"
+    if ft.exists():
+        rows = [json.loads(x) for x in ft.read_text().splitlines() if x.strip()]
+        evals = [r for r in rows if "val_AP" in r]
+        cfg = json.loads((K / "finetune_config.json").read_text()) if (K / "finetune_config.json").exists() else {}
+        out += ["## KITTI tracking: fine-tuning (M1)", "",
+                f"RT-DETR R18 from the COCO checkpoint, 3 classes (Car, Pedestrian, Cyclist), "
+                f"{cfg.get('train_images', '?')} training frames from the 10 AB3DMOT training sequences, "
+                f"validation on {cfg.get('val_images', '?')} frames (every "
+                f"{cfg.get('val_stride', '?')}th) of the 11 held-out sequences, input "
+                f"{'x'.join(map(str, cfg.get('input_size', ['?'])))}. COCO-style AP on the validation "
+                "frames (Van / Person_sitting / DontCare are ignore regions).", "",
+                "| step | train loss | val AP | val AP50 | elapsed min |", "|---|---|---|---|---|"]
+        for r in evals:
+            out.append(f"| {r['step']} | {r['loss']:.3f} | {r['val_AP']:.3f} | {r['val_AP50']:.3f} | "
+                       f"{r.get('elapsed_s', 0) / 60:.0f} |")
+        out.append("")
+    dets = load("kitti/det_*.json")
+    if dets:
+        out += ["### Detection on all frames of the 11 validation sequences", "",
+                "COCO-style AP over Car / Pedestrian / Cyclist; per-class AP70 (car) and AP50 "
+                "(pedestrian, cyclist) follow the KITTI IoU thresholds.", "",
+                "| Detector | frames | AP | AP50 | car AP | car AP70 | ped AP | ped AP50 | cyclist AP | cyclist AP50 |",
+                "|---|---|---|---|---|---|---|---|---|---|"]
+        for k, v in dets.items():
+            pc = v["per_class"]
+            out.append("| " + " | ".join([v["name"], str(v["frames"]), f(v["AP"], "{:.3f}"), f(v["AP50"], "{:.3f}"),
+                                          f(pc["Car"]["AP"], "{:.3f}"), f(pc["Car"]["AP70"], "{:.3f}"),
+                                          f(pc["Pedestrian"]["AP"], "{:.3f}"), f(pc["Pedestrian"]["AP50"], "{:.3f}"),
+                                          f(pc["Cyclist"]["AP"], "{:.3f}"), f(pc["Cyclist"]["AP50"], "{:.3f}")]) + " |")
+        out.append("")
+    lat = {k: v for k, v in load("latency/trt_kitti_*.json").items()}
+    if lat:
+        out += ["### Detector latency at KITTI resolution (C++, 1280x384)", "",
+                "| Run | infer p50 / p99 ms | end-to-end p50 / p99 ms | FPS | device MB |", "|---|---|---|---|---|"]
+        for k, v in lat.items():
+            L = v["latency_ms"]
+            out.append(f"| {v['label']} | {L['infer']['p50']:.2f} / {L['infer']['p99']:.2f} | "
+                       f"{L['end_to_end']['p50']:.2f} / {L['end_to_end']['p99']:.2f} | "
+                       f"{v['throughput_fps']:.0f} | {f(v.get('device_memory_mb'), '{:.0f}')} |")
+        out.append("")
+    lift = K / "lift_val.json"
+    if lift.exists():
+        d = json.loads(lift.read_text())
+        params = (K / "lidar_params.txt").read_text().strip() if (K / "lidar_params.txt").exists() else ""
+        out += ["## KITTI 3-D lifting: camera vs LiDAR (M3b)", "",
+                f"Ground-truth 2-D boxes (height >= 25 px) on the validation sequences ({d['scans']} "
+                "frames), BEV distance to the labelled 3-D centre. *lidar_N*: Velodyne points inside the "
+                f"box, N beams (32 / 16 keep every 2nd / 4th approximate HDL-64 ring), at least "
+                f"{d['min_points']} clustered points, else no estimate; *fusion_N*: LiDAR when available, "
+                "else the camera height prior. LiDAR centre offset and noise fitted on the training "
+                f"sequences only ({params.split(': ', 1)[-1] or 'defaults'}). NEES: mean squared "
+                "Mahalanobis error of the reported covariance (2 if calibrated). Projection of a "
+                f"64-beam scan: {f(d.get('projection_ms_64'))} ms; median Velodyne points inside a car "
+                f"box: " + ", ".join(f"{b} beams {f(n, '{:.0f}')}" for b, n in
+                                    d.get("car_points_in_box_median", {}).items()) + ".", "",
+                "| Method | car coverage | car median / p90 m | car NEES | car median 0-20 / 20-40 / 40-80 m "
+                "| ped coverage | ped median / p90 m | cyclist median m |",
+                "|---|---|---|---|---|---|---|---|"]
+        for m in LIFT_METHODS:
+            if m not in d["methods"]:
+                continue
+            r = d["methods"][m]
+            c, pd, cy = r.get("car", {}), r.get("pedestrian", {}), r.get("cyclist", {})
+            bins = " / ".join(f(r.get(f"car_{b}", {}).get("median_err_m")) for b in ("0-20m", "20-40m", "40-80m"))
+            out.append("| " + " | ".join([
+                m, f(c.get("coverage"), "{:.3f}"), f"{f(c.get('median_err_m'))} / {f(c.get('p90_err_m'))}",
+                f(c.get("mean_nees"), "{:.1f}"), bins, f(pd.get("coverage"), "{:.3f}"),
+                f"{f(pd.get('median_err_m'))} / {f(pd.get('p90_err_m'))}", f(cy.get("median_err_m"))]) + " |")
+        out.append("")
+    runs = [(k, desc, json.loads((K / f"{k}.json").read_text())) for k, desc in TRACK_RUNS
+            if (K / f"{k}.json").exists()]
+    if runs:
+        out += ["## KITTI tracking: TrackEval on the 11 validation sequences", "",
+                "TrackEval Kitti2DBox (HOTA, CLEAR, Identity) on the AB3DMOT validation split; the tracker "
+                "runs in BEV and reports the associated detection's 2-D box. Default tracker: constant "
+                "velocity EKF, Mahalanobis gating, ground-plane lifting, ego-motion compensation from OXTS, "
+                "min_hits 2. *LiDAR %*: share of tracked boxes lifted from LiDAR.", "",
+                "| Detections | Variant | car HOTA | car DetA | car AssA | car MOTA | car IDF1 | car IDSW "
+                "| ped HOTA | ped MOTA | ped IDF1 | LiDAR % |",
+                "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+        for k, desc, d in runs:
+            for v in d["variants"]:
+                c, p_ = v.get("car", {}), v.get("pedestrian", {})
+                u = v.get("lidar_usage") or {}
+                out.append("| " + " | ".join([
+                    desc, v["name"], f(c.get("HOTA"), "{:.3f}"), f(c.get("DetA"), "{:.3f}"),
+                    f(c.get("AssA"), "{:.3f}"), f(c.get("MOTA"), "{:.3f}"), f(c.get("IDF1"), "{:.3f}"),
+                    f(c.get("IDSW"), "{:.0f}"), f(p_.get("HOTA"), "{:.3f}"), f(p_.get("MOTA"), "{:.3f}"),
+                    f(p_.get("IDF1"), "{:.3f}"),
+                    f(None if u.get("lidar_fraction") is None else 100 * u["lidar_fraction"], "{:.0f}")]) + " |")
+        out.append("")
     return out
 
 
@@ -124,6 +238,7 @@ def main() -> None:
                 " / ".join(f"{e:.2f}" for e in v["track_error_m"]),
                 f"{v['tracker_step_us']:.0f}"]) + " |")
         lines.append("")
+    lines += kitti_sections()
     (R / "README.md").write_text("\n".join(lines) + "\n")
     print(f"wrote {R / 'README.md'}")
 
