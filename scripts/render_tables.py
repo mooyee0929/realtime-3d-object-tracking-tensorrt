@@ -62,6 +62,33 @@ def deployment_rows(coco, parity, lat):
     return out
 
 
+def trt_profile_section() -> list[str]:
+    p = R / "trt_profile/summary.json"
+    if not p.exists():
+        return []
+    s = json.loads(p.read_text())
+    out = ["### TensorRT engines by batch size and precision (trtexec)", "",
+           f"{s['gpu']}, {s['tool']}, divided by the batch size; engines rebuilt by "
+           "`scripts/trt_profile.sh` with the same flags as `build_engine`. *CUDA graph*: the same "
+           "engine launched as one graph (launch overhead removed).", "",
+           "| batch | precision | GPU ms / image | with CUDA graph | images / s |", "|---|---|---|---|---|"]
+    for r in s["runs"]:
+        out.append(f"| {r['batch']} | {r['precision'].upper()} | {f(r['per_image_ms'])} | "
+                   f"{f(r['per_image_ms_cuda_graph'])} | "
+                   f"{f(1000 / r['per_image_ms'] if r['per_image_ms'] else None, '{:.0f}')} |")
+    out += ["", "Batch-1 engines, per-layer (TensorRT layer info + profile):", "",
+            "| engine | layers by output precision | GPU time by precision | transformer (Myelin) share |",
+            "|---|---|---|---|"]
+    for prec, e in s["engines_b1"].items():
+        if not e:
+            continue
+        lp = ", ".join(f"{k} {v}" for k, v in sorted(e["layers_by_output_precision"].items()))
+        tp = ", ".join(f"{k} {100 * v:.1f}%" for k, v in sorted(e.get("time_share_by_precision", {}).items()))
+        my = e.get("time_share_by_layer_type", {}).get("Myelin")
+        out.append(f"| {prec.upper()} | {lp} | {tp} | {f(None if my is None else 100 * my, '{:.0f}%')} |")
+    return out + [""]
+
+
 TRACK_RUNS = [  # (file stem, description), rendered in this order when present
     ("oracle_clean", "ground-truth boxes"),
     ("oracle_noisy", "ground-truth boxes, 2 px edge noise, 10% dropped"),
@@ -216,6 +243,7 @@ def main() -> None:
             lines += ["### Latency budget per stage (C++, p50 ms)", "",
                       "| Run | preprocess | H2D | compute | D2H | postprocess | end-to-end | FPS |",
                       "|---|---|---|---|---|---|---|---|"] + stage_rows + [""]
+    lines += trt_profile_section()
     sim = R / "tracking_sim.json"
     if sim.exists():
         s = json.loads(sim.read_text())

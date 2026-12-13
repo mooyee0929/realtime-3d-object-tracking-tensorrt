@@ -10,3 +10,5 @@ __pycache__/
 .pytest_cache/
 results/raw/
 results/logs/
+results/trt_profile/layers_b4_*.json
+results/trt_profile/layers_b8_*.json
