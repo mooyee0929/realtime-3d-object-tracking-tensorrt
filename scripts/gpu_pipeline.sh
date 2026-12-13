@@ -1,18 +1,33 @@
 #!/usr/bin/env bash
 # GPU half of `make bench`: TensorRT engines (FP32 / FP16 / INT8 PTQ), C++ latency and raw
 # outputs, ONNX Runtime CUDA EP and PyTorch eager baselines, accuracy and parity vs PyTorch.
-# Needs the outputs of scripts/cpu_pipeline.sh (ONNX file, PyTorch reference dumps).
+# Needs the outputs of scripts/cpu_pipeline.sh (ONNX file, ONNX Runtime CPU dumps).
 set -euo pipefail
 export RT3D_GPU=1
 source scripts/env_greatlakes.sh
 PY="$RT3D_PY"
 THREADS="${SLURM_CPUS_PER_TASK:-4}"
+export OMP_NUM_THREADS="$THREADS" MKL_NUM_THREADS="$THREADS"
 N_EVAL="${N_EVAL:-500}"
 N_CALIB="${N_CALIB:-300}"
 GPU_NAME="$(nvidia-smi --query-gpu=name --format=csv,noheader | head -1)"
 TAG="${GPU_TAG:-$(echo "$GPU_NAME" | tr -cs 'A-Za-z0-9' '_' | sed 's/_$//' | tr 'A-Z' 'a-z')}"
 mkdir -p engines results/raw results/latency results/coco results/parity
 nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv > "results/latency/${TAG}_gpu.csv"
+
+# PyTorch FP32 reference outputs (on the GPU; TF32 is disabled in rt3d.run_backend), plus the
+# Hugging Face preprocessing variant, and the parity of the CPU job's ONNX Runtime C++ run.
+for b in torch torch-hfpre; do
+  d=results/raw/${b//-/_}_fp32
+  mkdir -p "$d"
+  "$PY" -m rt3d.run_backend --backend "$b" --dump-dir "$d" --max-images "$N_EVAL"
+  "$PY" -m rt3d.coco_eval --dump-dir "$d" --name "pytorch_${b}_fp32" --max-images "$N_EVAL" \
+    --out "results/coco/${b//-/_}_fp32.json"
+done
+if [ -d results/raw/ort_cpu_cpp ]; then
+  "$PY" -m rt3d.parity --ref results/raw/torch_fp32 --other results/raw/ort_cpu_cpp \
+    --name onnxruntime_cpu_cpp --max-images "$N_EVAL" --out results/parity/ort_cpu_cpp.json
+fi
 
 cmake -S . -B build-gpu -DCMAKE_BUILD_TYPE=Release -DRT3D_WITH_TRT=ON -DRT3D_WITH_ORT=ON \
   -DORT_LIB="$ORT_LIB" -DRT3D_BUILD_TESTS=OFF >/dev/null
