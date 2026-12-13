@@ -65,6 +65,25 @@ done
 
 # 2. Latency (200 KITTI frames held in memory, 100 warm-up + 1000 timed iterations).
 BENCH=("$BIN/bench_detector" --backend trt --list "$LISTS/val_all.txt" --max-images 200 --warmup 100 --iters 1000)
+# Nsight Systems timeline of the FP16 engine, host path vs CUDA-graph device path (summary
+# tables kept; the .nsys-rep files stay on scratch).
+if command -v nsys > /dev/null; then
+  for mode in host graph; do
+    case $mode in host) mf=() ;; graph) mf=(--cuda-graph) ;; esac
+    rep="$LOCAL/nsys_fp16_$mode"
+    nsys profile -t cuda,osrt -s none --force-overwrite true -o "$rep" \
+      "$BIN/bench_detector" --backend trt --list "$LISTS/val_all.txt" --max-images 200 --warmup 50 \
+      --iters 300 --model "${E}_fp16.engine" "${mf[@]}" --json "$LOCAL/nsys_$mode.json" > "$LOCAL/nsys_$mode.log" 2>&1 \
+      || echo "nsys $mode failed"
+    for r in cuda_gpu_kern_sum:gpukernsum cuda_gpu_mem_time_sum:gpumemtimesum cuda_api_sum:cudaapisum; do
+      nsys stats -q --report "${r%%:*}" --format csv -o "$OUT/nsys_fp16_${mode}" "$rep.nsys-rep" > /dev/null 2>&1 \
+        || nsys stats -q --report "${r#*:}" --format csv -o "$OUT/nsys_fp16_${mode}" "$rep.nsys-rep" > /dev/null 2>&1 \
+        || echo "nsys stats ${r%%:*} failed"
+    done
+    mkdir -p "/scratch/cse584f26_class_root/cse584f26_class/$USER/rt3d_improve/nsys"
+    cp "$rep.nsys-rep" "/scratch/cse584f26_class_root/cse584f26_class/$USER/rt3d_improve/nsys/${TAG}_fp16_$mode.nsys-rep" 2>/dev/null || true
+  done
+fi
 for p in $PRECS; do
   for mode in host device graph; do
     case $mode in host) mf=() ;; device) mf=(--device-preprocess) ;; graph) mf=(--cuda-graph) ;; esac
