@@ -156,8 +156,8 @@ def kitti_sections() -> list[str]:
                 f"Ground-truth 2-D boxes (height >= 25 px) on the validation sequences ({d['scans']} "
                 "frames), BEV distance to the labelled 3-D centre. *lidar_N*: Velodyne points inside the "
                 f"box, N beams (32 / 16 keep every 2nd / 4th approximate HDL-64 ring), at least "
-                f"{d['min_points']} clustered points, else no estimate; *fusion_N*: LiDAR when available, "
-                "else the camera height prior. *lidar64_<cluster>_<centre model>*: the four LiDAR designs "
+                f"{d['min_points']} clustered points, else no estimate; *fusion_N*: LiDAR when available and consistent "
+                "with the camera height prior (late-fusion check, below), else the camera height prior. *lidar64_<cluster>_<centre model>*: the four LiDAR designs "
                 "(cluster behind the near quantile or the densest range window; fixed centre offset or "
                 "car-extent model), each calibrated on the training sequences; lidar_N / fusion_N use the "
                 "one with the lowest mean error there. LiDAR centre offset and noise fitted on the training "
@@ -179,6 +179,20 @@ def kitti_sections() -> list[str]:
                 m, f(c.get("coverage"), "{:.3f}"), f"{f(c.get('median_err_m'))} / {f(c.get('p90_err_m'))}",
                 f(c.get("mean_nees"), "{:.1f}"), bins, f(pd.get("coverage"), "{:.3f}"),
                 f"{f(pd.get('median_err_m'))} / {f(pd.get('p90_err_m'))}", f(cy.get("median_err_m"))]) + " |")
+        out.append("")
+    sel = K / "lidar_fusion_selection.json"
+    if sel.exists():
+        d = json.loads(sel.read_text())
+        out += ["### Late-fusion parameters (chosen on the training sequences)", "",
+                "TrackEval on the 10 training sequences with ground-truth boxes, cv_fusion: LiDAR noise scale "
+                "(x the robust spread fitted on the training sequences) and consistency check (LiDAR used "
+                "only within max(1 m, check x range) of the camera height-prior estimate; 0 = no check). "
+                "The run with the best mean of car and pedestrian HOTA is used on the validation sequences.", "",
+                "| noise scale | check | car HOTA | ped HOTA | LiDAR % | |", "|---|---|---|---|---|---|"]
+        for r in d["runs"]:
+            chosen = "chosen" if r == d["chosen"] else ""
+            out.append(f"| {r['std_scale']:g} | {r['check_rel']:g} | {r['car_HOTA']:.3f} | {r['ped_HOTA']:.3f} | "
+                       f"{f(None if r['lidar_fraction'] is None else 100 * r['lidar_fraction'], '{:.0f}')} | {chosen} |")
         out.append("")
     runs = [(k, desc, json.loads((K / f"{k}.json").read_text())) for k, desc in TRACK_RUNS
             if (K / f"{k}.json").exists()]

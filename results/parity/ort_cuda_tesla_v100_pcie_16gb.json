@@ -1,0 +1,64 @@
+{
+  "name": "onnxruntime_cuda",
+  "reference": "results/raw/png/torch_fp32",
+  "other": "results/raw/png/ort_cuda_tesla_v100_pcie_16gb",
+  "images": 100,
+  "score_threshold": 0.3,
+  "aggregate": {
+    "n_ref_dets": {
+      "mean": 11.1,
+      "max": 49.0,
+      "min": 1.0
+    },
+    "n_other_dets": {
+      "mean": 11.1,
+      "max": 49.0,
+      "min": 1.0
+    },
+    "det_recall": {
+      "mean": 1.0,
+      "max": 1.0,
+      "min": 1.0
+    },
+    "det_precision": {
+      "mean": 1.0,
+      "max": 1.0,
+      "min": 1.0
+    },
+    "matched_iou_mean": {
+      "mean": 0.9999984031915665,
+      "max": 1.0,
+      "min": 0.999989926815033
+    },
+    "matched_iou_min": {
+      "mean": 0.9999950706958771,
+      "max": 1.0,
+      "min": 0.9999527931213379
+    },
+    "matched_score_abs_max": {
+      "mean": 2.5281310081481933e-06,
+      "max": 5.97536563873291e-05,
+      "min": 0.0
+    },
+    "matched_score_abs_mean": {
+      "mean": 4.6378647240885583e-07,
+      "max": 4.6432019189524e-06,
+      "min": 0.0
+    },
+    "raw_logit_max_abs": {
+      "mean": 0.12163694143295288,
+      "max": 2.5487427711486816,
+      "min": 3.1948089599609375e-05
+    },
+    "raw_box_max_abs": {
+      "mean": 0.019930942952632903,
+      "max": 0.48931223154067993,
+      "min": 6.649643182754517e-07
+    },
+    "same_query_order_top10": {
+      "mean": 1.0,
+      "max": 1.0,
+      "min": 1.0
+    }
+  }
+}

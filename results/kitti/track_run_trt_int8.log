@@ -1,0 +1,11 @@
+0001 frames 447, end-to-end latency p50 9.21317 ms, p99 35.4226 ms, dropped 0
+0006 frames 270, end-to-end latency p50 9.10512 ms, p99 12.8273 ms, dropped 0
+0008 frames 390, end-to-end latency p50 9.16451 ms, p99 11.8941 ms, dropped 0
+0010 frames 294, end-to-end latency p50 9.39443 ms, p99 12.2093 ms, dropped 0
+0012 frames 78, end-to-end latency p50 9.39429 ms, p99 54.4474 ms, dropped 0
+0013 frames 340, end-to-end latency p50 9.49338 ms, p99 12.0439 ms, dropped 0
+0014 frames 106, end-to-end latency p50 9.43339 ms, p99 31.4868 ms, dropped 0
+0015 frames 376, end-to-end latency p50 9.45684 ms, p99 11.9718 ms, dropped 0
+0016 frames 209, end-to-end latency p50 9.70998 ms, p99 12.2387 ms, dropped 0
+0018 frames 339, end-to-end latency p50 9.42618 ms, p99 12.037 ms, dropped 0
+0019 frames 1059, end-to-end latency p50 9.64923 ms, p99 10.252 ms, dropped 0

@@ -1,0 +1,21 @@
+{
+  "label": "CPU (Intel(R) Xeon(R) Gold 6154 CPU @ 3.00GHz, 8 threads) / ONNX Runtime C++",
+  "backend": "onnxruntime-cpu",
+  "model": "engines/rtdetr_r18vd.onnx",
+  "input": [640, 640],
+  "warmup": 10,
+  "iters": 100,
+  "threads": 8,
+  "latency_ms": {
+    "preprocess": {"mean": 3.3234, "p50": 3.2689, "p90": 3.3658, "p99": 4.6037, "min": 3.0852, "max": 4.6594},
+    "infer": {"mean": 165.4950, "p50": 112.9215, "p90": 305.1738, "p99": 343.2046, "min": 102.6016, "max": 466.3674},
+    "h2d": {"mean": 0.0000, "p50": 0.0000, "p90": 0.0000, "p99": 0.0000, "min": 0.0000, "max": 0.0000},
+    "compute": {"mean": 165.4931, "p50": 112.9196, "p90": 305.1720, "p99": 343.2030, "min": 102.6004, "max": 466.3657},
+    "d2h": {"mean": 0.0000, "p50": 0.0000, "p90": 0.0000, "p99": 0.0000, "min": 0.0000, "max": 0.0000},
+    "postprocess": {"mean": 0.0297, "p50": 0.0276, "p90": 0.0354, "p99": 0.0533, "min": 0.0220, "max": 0.0611},
+    "end_to_end": {"mean": 168.8481, "p50": 116.2099, "p90": 308.4545, "p99": 346.5367, "min": 105.8672, "max": 469.6483}
+  },
+  "throughput_fps": 5.92248,
+  "device_memory_mb": -1,
+  "host_rss_delta_mb": 220.883
+}

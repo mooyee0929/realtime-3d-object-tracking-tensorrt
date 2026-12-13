@@ -1,0 +1,69 @@
+{
+  "name": "tensorrt_int8",
+  "reference": "results/raw/png/torch_fp32",
+  "other": "results/raw/png/trt_tesla_v100_pcie_16gb_int8",
+  "images": 100,
+  "score_threshold": 0.3,
+  "aggregate": {
+    "n_ref_dets": {
+      "mean": 11.1,
+      "max": 49.0,
+      "min": 1.0
+    },
+    "n_other_dets": {
+      "mean": 11.03,
+      "max": 51.0,
+      "min": 1.0
+    },
+    "det_recall": {
+      "mean": 0.9573496799517045,
+      "max": 1.0,
+      "min": 0.6666666666666666
+    },
+    "det_precision": {
+      "mean": 0.9656224292562544,
+      "max": 1.0,
+      "min": 0.75
+    },
+    "matched_iou_mean": {
+      "mean": 0.9826244497299195,
+      "max": 0.9984850287437439,
+      "min": 0.9480808973312378
+    },
+    "matched_iou_min": {
+      "mean": 0.7303635165840388,
+      "max": 0.9984850287437439,
+      "min": 0.0
+    },
+    "matched_score_abs_max": {
+      "mean": 0.08025505185127259,
+      "max": 0.5469353199005127,
+      "min": 0.00014770030975341797
+    },
+    "matched_score_abs_mean": {
+      "mean": 0.016063472947571426,
+      "max": 0.08270841091871262,
+      "min": 0.0001321732997894287
+    },
+    "raw_logit_max_abs": {
+      "mean": 5.508858630657196,
+      "max": 8.703054428100586,
+      "min": 3.094694137573242
+    },
+    "raw_box_max_abs": {
+      "mean": 0.9538195937871933,
+      "max": 0.9945200681686401,
+      "min": 0.7570924162864685
+    },
+    "same_query_order_top10": {
+      "mean": 0.0,
+      "max": 0.0,
+      "min": 0.0
+    }
+  },
+  "cpp_preprocess_vs_python": {
+    "image": "000000000139.png",
+    "max_abs": 0.0,
+    "mean_abs": 0.0
+  }
+}
