@@ -49,6 +49,21 @@ CAL="$("$PY" scripts/lidar_design.py calibrate results/kitti/lift_train_uncalibr
   --lidar-variants "$CAL" --out results/kitti/lift_train.json
 # Chosen design with its fitted offsets and noise (robust spread along / across the ray).
 read -r -a LIDAR_FLAGS < <("$PY" scripts/lidar_design.py choose results/kitti/lift_train.json "$CAL")
+
+# Late fusion for tracking, also on the training sequences (oracle boxes, TrackEval): LiDAR
+# noise scale x consistency check against the camera height prior. The robust noise ignores
+# the heavy error tail (occluders, wrong clusters), so the gate may need a larger R, and
+# outliers can be rejected by the camera estimate.
+for k in 1 3 10; do
+  for c in 0 0.15 0.3; do
+    "$PY" -m rt3d.kitti_track_eval --split train --dets oracle --name "fusion_k${k}_c${c}" \
+      --variants cv_fusion --extra "${LIDAR_FLAGS[*]} --lidar-std-scale $k --lidar-check-rel $c" \
+      --track-bin build-lidar/track_dets --work "$LOCAL" --out "$LOCAL/fusion_k${k}_c${c}.json" | tail -1
+  done
+done
+read -r -a FUSION_FLAGS < <("$PY" scripts/lidar_design.py choose-fusion \
+  results/kitti/lidar_fusion_selection.json "$LOCAL"/fusion_k*_c*.json)
+LIDAR_FLAGS+=("${FUSION_FLAGS[@]}")
 echo "LiDAR parameters from the training split: ${LIDAR_FLAGS[*]}" | tee results/kitti/lidar_params.txt
 
 ./build-lidar/lift_eval --kitti-root "$KITTI_ROOT" --seqs "$(seqs VAL)" "${LIDAR_FLAGS[@]}" \

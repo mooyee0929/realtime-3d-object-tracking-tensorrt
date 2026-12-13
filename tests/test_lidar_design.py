@@ -29,3 +29,19 @@ def test_calibrate_and_choose(tmp_path):
     assert flags[:8] == ["--lidar-cluster", "mode", "--lidar-offset-model", "fixed",
                          "--lidar-offset-car", "2.500", "--lidar-offset-ped", "-0.200"]
     assert flags[8:] == ["--lidar-std-car", "0.600,0.100", "--lidar-std-ped", "0.600,0.100"]
+
+
+def test_choose_fusion(tmp_path):
+    paths = []
+    for k, c, car, ped in ((1, 0, 0.70, 0.70), (3, 0.15, 0.95, 0.90), (10, 0.3, 0.97, 0.80)):
+        p = tmp_path / f"f{k}.json"
+        p.write_text(json.dumps({"extra_flags": ["--lidar-cluster", "mode", "--lidar-std-scale", str(k),
+                                                 "--lidar-check-rel", str(c)],
+                                 "variants": [{"name": "cv_fusion", "car": {"HOTA": car},
+                                               "pedestrian": {"HOTA": ped},
+                                               "lidar_usage": {"lidar_fraction": 0.9}}]}))
+        paths.append(p)
+    out = tmp_path / "sel.json"
+    assert run("choose-fusion", out, *paths) == "--lidar-std-scale 3 --lidar-check-rel 0.15"
+    sel = json.loads(out.read_text())
+    assert len(sel["runs"]) == 3 and sel["chosen"]["score"] == 0.925

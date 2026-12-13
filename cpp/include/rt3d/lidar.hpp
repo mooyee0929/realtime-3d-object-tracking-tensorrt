@@ -74,6 +74,10 @@ struct LidarLiftParams {
   double center_offset_ped = 0.15;
   double std_along_car = 0.5, std_across_car = 0.3;  // measurement noise [m]
   double std_along_ped = 0.25, std_across_ped = 0.2;
+  double std_scale = 1.0;  // multiplies both noise terms
+  // Late fusion consistency check: the LiDAR estimate is used only if it lies within
+  // max(check_abs, check_rel * camera range) of the camera estimate (0 = no check).
+  double check_rel = 0.0, check_abs = 1.0;
 };
 
 struct LidarLift {
@@ -84,7 +88,8 @@ struct LidarLift {
 
 // Command-line overrides shared by the apps: --lidar-min-points N, --lidar-offset-car M,
 // --lidar-offset-ped M, --lidar-std-car ALONG,ACROSS, --lidar-std-ped ALONG,ACROSS,
-// --lidar-cluster near|mode, --lidar-offset-model fixed|extent.
+// --lidar-cluster near|mode, --lidar-offset-model fixed|extent, --lidar-std-scale K,
+// --lidar-check-rel F, --lidar-check-abs M.
 // Returns false if `flag` is not one of them; `next` yields the flag's value.
 bool parse_lidar_flag(const std::string& flag, const std::function<std::string()>& next,
                       LidarLiftParams& lp);
@@ -96,5 +101,12 @@ bool parse_lidar_flag(const std::string& flag, const std::function<std::string()
 // across^2) rotated to the ray.
 LidarLift lift_box_lidar(const PinholeCamera& cam, const std::vector<ImagePoint>& pts, double x1,
                          double y1, double x2, double y2, int cls, const LidarLiftParams& lp);
+
+// Late camera-LiDAR fusion: the LiDAR estimate when there is one and it passes the
+// consistency check against the camera estimate, else the camera estimate. `used_lidar`
+// (optional) reports which one was returned.
+std::optional<LiftedPoint> late_fusion(const std::optional<LiftedPoint>& lidar,
+                                       const std::optional<LiftedPoint>& camera,
+                                       const LidarLiftParams& lp, bool* used_lidar = nullptr);
 
 }  // namespace rt3d

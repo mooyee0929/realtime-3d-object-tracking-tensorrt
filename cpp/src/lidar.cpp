@@ -114,6 +114,9 @@ bool parse_lidar_flag(const std::string& flag, const std::function<std::string()
   else if (flag == "--lidar-offset-ped") lp.center_offset_ped = std::stod(next());
   else if (flag == "--lidar-std-car") pair(lp.std_along_car, lp.std_across_car);
   else if (flag == "--lidar-std-ped") pair(lp.std_along_ped, lp.std_across_ped);
+  else if (flag == "--lidar-std-scale") lp.std_scale = std::stod(next());
+  else if (flag == "--lidar-check-rel") lp.check_rel = std::stod(next());
+  else if (flag == "--lidar-check-abs") lp.check_abs = std::stod(next());
   else if (flag == "--lidar-cluster") {
     const std::string v = next();
     if (v != "near" && v != "mode") throw std::runtime_error("--lidar-cluster near|mode");
@@ -178,8 +181,8 @@ LidarLift lift_box_lidar(const PinholeCamera& cam, const std::vector<ImagePoint>
   const Eigen::Vector2d dir = mean.normalized();
   const Eigen::Vector2d perp(-dir.y(), dir.x());
   const double offset = car ? lp.center_offset_car : lp.center_offset_ped;
-  const double sa = car ? lp.std_along_car : lp.std_along_ped;
-  const double sc = car ? lp.std_across_car : lp.std_across_ped;
+  const double sa = lp.std_scale * (car ? lp.std_along_car : lp.std_along_ped);
+  const double sc = lp.std_scale * (car ? lp.std_across_car : lp.std_across_ped);
   LiftedPoint out;
   if (car && lp.offset_model == LidarOffset::Extent) {
     std::vector<double> along(cluster.size()), across(cluster.size());
@@ -204,6 +207,18 @@ LidarLift lift_box_lidar(const PinholeCamera& cam, const std::vector<ImagePoint>
   out.cov = sa * sa * dir * dir.transpose() + sc * sc * perp * perp.transpose();
   res.lifted = out;
   return res;
+}
+
+std::optional<LiftedPoint> late_fusion(const std::optional<LiftedPoint>& lidar,
+                                       const std::optional<LiftedPoint>& camera,
+                                       const LidarLiftParams& lp, bool* used_lidar) {
+  bool use = lidar.has_value();
+  if (use && camera && lp.check_rel > 0) {
+    const double tol = std::max(lp.check_abs, lp.check_rel * camera->ground.norm());
+    use = (lidar->ground - camera->ground).norm() <= tol;
+  }
+  if (used_lidar) *used_lidar = use;
+  return use ? lidar : camera;
 }
 
 }  // namespace rt3d

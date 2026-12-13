@@ -210,3 +210,22 @@ TEST_CASE("lidar: extent offset tells rear views from side views") {
     REQUIRE(l.lifted->ground.y() == Catch::Approx(0.0).margin(0.05));
   }
 }
+
+TEST_CASE("lidar: late fusion with a consistency check against the camera") {
+  LiftedPoint cam_est{{20.0, 0.0}, Eigen::Matrix2d::Identity()};
+  LiftedPoint near_lidar{{20.8, 0.2}, 0.01 * Eigen::Matrix2d::Identity()};
+  LiftedPoint occluder{{12.0, 0.0}, 0.01 * Eigen::Matrix2d::Identity()};
+  LidarLiftParams lp;  // no check: LiDAR whenever available
+  bool used = false;
+  REQUIRE(late_fusion(occluder, cam_est, lp, &used)->ground.x() == 12.0);
+  REQUIRE(used);
+  lp.check_rel = 0.2;  // tolerance max(1 m, 0.2 * 20 m) = 4 m
+  REQUIRE(late_fusion(near_lidar, cam_est, lp, &used)->ground.x() == 20.8);
+  REQUIRE(used);
+  REQUIRE(late_fusion(occluder, cam_est, lp, &used)->ground.x() == 20.0);
+  REQUIRE_FALSE(used);
+  REQUIRE(late_fusion(std::nullopt, cam_est, lp, &used)->ground.x() == 20.0);
+  REQUIRE_FALSE(used);
+  REQUIRE(late_fusion(occluder, std::nullopt, lp, &used)->ground.x() == 12.0);  // nothing to check
+  REQUIRE_FALSE(late_fusion(std::nullopt, std::nullopt, lp).has_value());
+}

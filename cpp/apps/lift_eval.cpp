@@ -253,7 +253,7 @@ int main(int argc, char** argv) {
             const LidarLift l = lift_box_lidar(cam, proj[b], g.x1, g.y1, g.x2, g.y2, g.cls, llp);
             if (g.cls == 0) car_points[b].push_back(l.n_in_box);
             add("lidar_" + std::to_string(b), l.lifted);
-            add("fusion_" + std::to_string(b), l.lifted ? l.lifted : hp);
+            add("fusion_" + std::to_string(b), late_fusion(l.lifted, hp, llp));
           }
           for (const auto& [name, p] : variants)
             add(name, lift_box_lidar(cam, proj[64], g.x1, g.y1, g.x2, g.y2, g.cls, p).lifted);

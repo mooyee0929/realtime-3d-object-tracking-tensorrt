@@ -150,15 +150,19 @@ int main(int argc, char** argv) {
           b.x2 += static_cast<float>(noise(rng));
           b.y2 += static_cast<float>(noise(rng));
         }
+        std::optional<LiftedPoint> lidar;
+        if (have_scan) lidar = lift_box_lidar(cam, pts, b.x1, b.y1, b.x2, b.y2, b.cls, llp).lifted;
         std::optional<LiftedPoint> l;
-        if (have_scan) l = lift_box_lidar(cam, pts, b.x1, b.y1, b.x2, b.y2, b.cls, llp).lifted;
-        if (l) {
+        if (use_lidar && lidar_mode == "only") {
+          if (!lidar) continue;
+          l = lidar;
           ++n_lidar;
-        } else if (use_lidar && lidar_mode == "only") {
-          continue;
         } else {
-          l = lift_box_with(cam, b.x1, b.y1, b.x2, b.y2, b.cls, pixel_std, lp);
-          if (l) ++n_camera;
+          const auto camera = lift_box_with(cam, b.x1, b.y1, b.x2, b.y2, b.cls, pixel_std, lp);
+          bool used = false;
+          l = late_fusion(lidar, camera, llp, &used);
+          if (used) ++n_lidar;
+          else if (l) ++n_camera;
         }
         if (!l) continue;  // above the horizon or beyond range
         dets.push_back({l->ground, l->cov, b.cls, b.score});
