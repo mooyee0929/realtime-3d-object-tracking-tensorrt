@@ -19,6 +19,26 @@ STAT_NAMES = ["AP", "AP50", "AP75", "AP_small", "AP_medium", "AP_large",
               "AR1", "AR10", "AR100", "AR_small", "AR_medium", "AR_large"]
 
 
+# Names that differ between the checkpoint's id2label (VOC-style) and COCO's categories.
+NAME_ALIASES = {"motorbike": "motorcycle", "aeroplane": "airplane", "sofa": "couch",
+                "pottedplant": "potted plant", "diningtable": "dining table", "tvmonitor": "tv"}
+
+
+def coco_category_map(categories: list[dict], id2label: dict[int, str]) -> dict[int, int]:
+    """Detector index i -> COCO category id. The 80 contiguous indices follow the sorted COCO
+    category ids; names are checked (with aliases) so a reordered label map fails loudly."""
+    cats = sorted(categories, key=lambda c: c["id"])
+    if len(cats) != len(id2label):
+        raise ValueError(f"{len(id2label)} detector classes vs {len(cats)} COCO categories")
+    mapping = {}
+    for i in range(len(cats)):
+        name = NAME_ALIASES.get(id2label[i], id2label[i])
+        if name != cats[i]["name"]:
+            raise ValueError(f"class {i}: detector '{id2label[i]}' vs COCO '{cats[i]['name']}'")
+        mapping[i] = cats[i]["id"]
+    return mapping
+
+
 def evaluate(dump_dir: str | Path, names: list[str], ann_file: str | Path,
              id2label: dict[int, str]) -> dict:
     from pycocotools.coco import COCO
@@ -27,8 +47,7 @@ def evaluate(dump_dir: str | Path, names: list[str], ann_file: str | Path,
     with contextlib.redirect_stdout(io.StringIO()):
         gt = COCO(str(ann_file))
     by_file = {im["file_name"]: im for im in gt.dataset["images"]}
-    name_to_cat = {c["name"]: c["id"] for c in gt.dataset["categories"]}
-    label_to_cat = {i: name_to_cat[n] for i, n in id2label.items()}
+    label_to_cat = coco_category_map(gt.dataset["categories"], id2label)
     results, img_ids = [], []
     for n in names:
         im = by_file[n]
