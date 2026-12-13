@@ -90,6 +90,10 @@ def main() -> None:
     p.add_argument("--method", choices=("percentile", "minmax", "entropy"), default="percentile")
     p.add_argument("--percentile", type=float, default=99.99)
     p.add_argument("--chunk", type=int, default=4, help="calibration frames per histogram update")
+    p.add_argument("--recipe", choices=("ort", "trt"), default="trt",
+                   help="ort: ONNX Runtime graph optimisation before quantization, int8 weights; "
+                        "trt: no ORT fusion, float weights with their own Q/DQ pair, a dedicated "
+                        "Q/DQ pair per consumer (the layout TensorRT's explicit mode expects)")
     a = p.parse_args()
     _streaming_collect(a.chunk)
 
@@ -103,7 +107,8 @@ def main() -> None:
     name = onnx.load(a.onnx, load_external_data=False).graph.input[0].name
     pre = Path(a.out).with_suffix(".pre.onnx")
     t0 = time.time()
-    quant_pre_process(a.onnx, str(pre), skip_symbolic_shape=True)
+    quant_pre_process(a.onnx, str(pre), skip_symbolic_shape=True, skip_optimization=a.recipe == "trt")
+    trt = a.recipe == "trt"
     method = {"percentile": CalibrationMethod.Percentile, "minmax": CalibrationMethod.MinMax,
               "entropy": CalibrationMethod.Entropy}[a.method]
     # CPU: the onnxruntime-gpu wheel in this environment is built for CUDA 13, not the cluster's 11.8.
@@ -114,8 +119,8 @@ def main() -> None:
         per_channel=True, op_types_to_quantize=a.ops.split(","), calibrate_method=method,
         calibration_providers=providers,
         extra_options={"ActivationSymmetric": True, "WeightSymmetric": True,
-                       "CalibPercentile": a.percentile, "AddQDQPairToWeight": False,
-                       "DedicatedQDQPair": False, "QDQKeepRemovableActivations": False,
+                       "CalibPercentile": a.percentile, "AddQDQPairToWeight": trt,
+                       "DedicatedQDQPair": trt, "QDQKeepRemovableActivations": False,
                        # TensorRT 8.6 rejects DequantizeLinear on an INT32 bias initializer.
                        "QuantizeBias": False})
     pre.unlink(missing_ok=True)
@@ -128,7 +133,7 @@ def main() -> None:
         raise SystemExit(f"INT32 DequantizeLinear inputs (TensorRT cannot parse): {bad[:3]}")
     meta = {"onnx": a.onnx, "out": a.out, "ops": a.ops.split(","), "method": a.method,
             "percentile": a.percentile, "calib_frames": len(paths), "quantize_nodes": n_q,
-            "providers": providers, "seconds": round(time.time() - t0, 1)}
+            "providers": providers, "recipe": a.recipe, "seconds": round(time.time() - t0, 1)}
     Path(a.out).with_suffix(".json").write_text(json.dumps(meta, indent=2) + "\n")
     print(json.dumps(meta))
 
