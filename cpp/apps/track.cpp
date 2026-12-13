@@ -214,6 +214,7 @@ int main(int argc, char** argv) {
     MultiObjectTracker tracker(tp);
     std::unique_ptr<BevRenderer> bev;  // created at the first frame, square with its height
     FILE* enc = nullptr;
+    int enc_w = 0, enc_h = 0;
     std::unique_ptr<std::ofstream> kitti_file;
     if (!a.kitti_out.empty()) kitti_file = std::make_unique<std::ofstream>(a.kitti_out);
     int n = 0;
@@ -263,7 +264,11 @@ int main(int argc, char** argv) {
           std::snprintf(name, sizeof(name), "/%06d.png", d->frame.index);
           save_png(a.out_dir + name, frame);
         } else {
+          if (enc && (frame.width != enc_w || frame.height != enc_h))
+            frame = resize_nearest(frame, enc_w, enc_h);  // inputs of varying size
           if (!enc) {
+            enc_w = frame.width;
+            enc_h = frame.height;
             std::ostringstream cmd;
             cmd << "ffmpeg -v error -y -f rawvideo -pix_fmt rgb24 -s " << frame.width << "x"
                 << frame.height << " -r " << a.fps

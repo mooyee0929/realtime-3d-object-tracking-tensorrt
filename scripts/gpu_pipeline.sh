@@ -49,4 +49,9 @@ if "$PY" -m rt3d.run_backend --backend ort-cuda --onnx engines/rtdetr_r18vd.onnx
   "$PY" -m rt3d.parity --ref results/raw/torch_fp32 --other "$d" --name onnxruntime_cuda \
     --max-images "$N_EVAL" --out "results/parity/ort_cuda_${TAG}.json"
 fi
+# Smoke run of the full C++ pipeline (reader -> TensorRT FP16 -> lifting -> tracking -> encoder).
+# COCO stills are not a video, so this checks plumbing and per-frame latency, not tracking.
+./build-gpu/track run --images data/coco/val2017 --max-frames 60 --backend trt \
+  --model "engines/rtdetr_r18vd_${TAG}_fp16.engine" --out "results/raw/track_smoke_${TAG}.mp4" \
+  --kitti-out "results/raw/track_smoke_${TAG}_kitti.txt" 2>&1 | tail -3 || echo "track smoke run failed"
 "$PY" scripts/render_tables.py
