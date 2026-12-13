@@ -154,7 +154,7 @@ int main(int argc, char** argv) {
   };
   std::map<int, std::vector<double>> car_points;  // beams -> in-box point counts for cars
   double proj_ms = 0;
-  int n_scans = 0, n_missing = 0;
+  int n_scans = 0, n_missing = 0, n_missing_boxes = 0;
 
   try {
     for (const auto& seq : split(seqs_arg, ',')) {
@@ -169,20 +169,27 @@ int main(int argc, char** argv) {
         char name[32];
         std::snprintf(name, sizeof(name), "%06d.bin", fr);
         const fs::path bin = fs::path(root) / "velodyne" / seq / name;
-        if (!fs::exists(bin)) {
-          ++n_missing;
-          continue;
-        }
-        const auto scan = read_velodyne_bin(bin.string());
+        // A missing scan (KITTI 0001 frames 177-180) is not skipped: the camera methods are still
+        // scored, LiDAR has no estimate there and fusion falls back to the camera.
+        const bool have_scan = fs::exists(bin);
+        const auto scan = have_scan ? read_velodyne_bin(bin.string()) : std::vector<Eigen::Vector4f>{};
         std::map<int, std::vector<ImagePoint>> proj;
+        if (!have_scan) {
+          ++n_missing;
+          n_missing_boxes += static_cast<int>(boxes.size());
+        }
         for (int b : beams) {
+          if (!have_scan) {
+            proj[b] = {};
+            continue;
+          }
           const auto t0 = std::chrono::steady_clock::now();
           proj[b] = project_scan(scan, lc, cam.width, cam.height, b);
           if (b == 64)
             proj_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0)
                            .count();
         }
-        ++n_scans;
+        if (have_scan) ++n_scans;
         for (const auto& g : boxes) {
           const std::string cls = kCls[g.cls];
           const Eigen::Vector2d gt =
@@ -237,6 +244,7 @@ int main(int argc, char** argv) {
   std::ofstream f(out);
   f << "{\n  \"seqs\": \"" << seqs_arg << "\", \"stride\": " << stride
     << ", \"scans\": " << n_scans << ", \"missing_scans\": " << n_missing
+    << ", \"boxes_in_missing_scans\": " << n_missing_boxes
     << ", \"min_points\": " << llp.min_points << ", \"pixel_std\": " << pixel_std
     << ",\n  \"lidar_center_offset\": {\"car\": " << llp.center_offset_car
     << ", \"pedestrian\": " << llp.center_offset_ped << "}"
@@ -262,6 +270,6 @@ int main(int argc, char** argv) {
   }
   f << "  }\n}\n";
   std::cerr << "scans " << n_scans << " (missing " << n_missing << "), projection "
-            << proj_ms / n_scans << " ms/scan -> " << out << "\n";
+            << proj_ms / n_scans << " ms/scan, " << n_missing_boxes << " boxes in frames without a scan -> " << out << "\n";
   return 0;
 }

@@ -128,3 +128,27 @@ def test_track_dets_lidar_only_drops_boxes_without_points(seq: Path, tmp_path: P
     r = subprocess.run(base, check=True, capture_output=True, text=True)  # fusion: camera fallback
     assert f"0 boxes from LiDAR, {N_FRAMES} from camera" in r.stderr
     assert out.read_text().strip()
+
+
+def test_missing_scans_fall_back_to_camera(seq: Path, tmp_path: Path) -> None:
+    """KITTI 0001 lacks scans for frames 177-180: both apps must count them and use the camera."""
+    import shutil
+    root = tmp_path / "kitti"
+    shutil.copytree(seq, root / "training")
+    for f in (3, 4):
+        (root / f"training/velodyne/0000/{f:06d}.bin").unlink()
+    out = tmp_path / "lift.json"
+    subprocess.run([str(BUILD / "lift_eval"), "--kitti-root", str(root), "--seqs", "0000",
+                    "--out", str(out)], check=True, capture_output=True)
+    r = json.loads(out.read_text())
+    assert r["scans"] == N_FRAMES - 2 and r["missing_scans"] == 2 and r["boxes_in_missing_scans"] == 2
+    m = r["methods"]
+    assert m["camera_ground"]["car"]["n_gt"] == N_FRAMES  # frames are still scored
+    assert m["lidar_64"]["car"]["coverage"] == (N_FRAMES - 2) / N_FRAMES
+    assert m["fusion_64"]["car"]["coverage"] == 1.0
+    tr = root / "training"
+    res = subprocess.run([str(BUILD / "track_dets"), "--dets", str(tr / "label_02/0000.txt"),
+                          "--calib", str(tr / "calib/0000.txt"), "--out", str(tmp_path / "t.txt"),
+                          "--lidar-dir", str(tr / "velodyne/0000"), "--lift", "height"],
+                         check=True, capture_output=True, text=True)
+    assert f"{N_FRAMES - 2} boxes from LiDAR, 2 from camera, 2 scans missing" in res.stderr
