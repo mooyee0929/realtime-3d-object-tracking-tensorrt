@@ -301,7 +301,7 @@ int main(int argc, char** argv) {
             std::ostringstream cmd;
             cmd << "ffmpeg -v error -y -f rawvideo -pix_fmt rgb24 -s " << frame.width << "x"
                 << frame.height << " -r " << a.fps
-                << " -i - -c:v libx264 -pix_fmt yuv420p -vf pad=ceil(iw/2)*2:ceil(ih/2)*2 \""
+                << " -i - -c:v libx264 -pix_fmt yuv420p -vf 'pad=ceil(iw/2)*2:ceil(ih/2)*2' \""
                 << a.out << "\"";
             enc = popen(cmd.str().c_str(), "w");
           }
