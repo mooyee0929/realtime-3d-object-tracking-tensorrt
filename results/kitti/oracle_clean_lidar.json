@@ -1,0 +1,298 @@
+{
+  "name": "oracle_clean_lidar",
+  "dets": "oracle",
+  "split": "val",
+  "sequences": [
+    "0001",
+    "0006",
+    "0008",
+    "0010",
+    "0012",
+    "0013",
+    "0014",
+    "0015",
+    "0016",
+    "0018",
+    "0019"
+  ],
+  "extra_flags": [
+    "--lidar-cluster",
+    "mode",
+    "--lidar-offset-model",
+    "extent",
+    "--lidar-offset-car",
+    "0.030",
+    "--lidar-offset-ped",
+    "0.042",
+    "--lidar-std-car",
+    "0.342,0.186",
+    "--lidar-std-ped",
+    "0.100,0.100",
+    "--lidar-std-scale",
+    "3",
+    "--lidar-check-rel",
+    "0.15"
+  ],
+  "benchmark": "KITTI tracking 2D box (TrackEval Kitti2DBox), car + pedestrian",
+  "variants": [
+    {
+      "name": "cv_lift_height_prior",
+      "flags": [
+        "--lift",
+        "height"
+      ],
+      "car": {
+        "HOTA": 0.9655875678275129,
+        "DetA": 0.9698054660460677,
+        "AssA": 0.9613880141801169,
+        "LocA": 0.9997882575147978,
+        "MOTA": 0.968015276285953,
+        "MOTP": 0.9997882575147978,
+        "IDSW": 15,
+        "Frag": 10,
+        "IDF1": 0.9778854892456831
+      },
+      "pedestrian": {
+        "HOTA": 0.9406593905249131,
+        "DetA": 0.9803801273666317,
+        "AssA": 0.9025502440562562,
+        "LocA": 0.9980741579928181,
+        "MOTA": 0.9830387248390723,
+        "MOTP": 0.9985633247726077,
+        "IDSW": 21,
+        "Frag": 10,
+        "IDF1": 0.9427144989448762
+      }
+    },
+    {
+      "name": "cv_lidar_only",
+      "flags": [
+        "--lidar-dir",
+        "{velodyne}",
+        "--lidar-mode",
+        "only"
+      ],
+      "car": {
+        "HOTA": 0.7157586123140796,
+        "DetA": 0.883512037336021,
+        "AssA": 0.5798569243063867,
+        "LocA": 0.9989789429768776,
+        "MOTA": 0.8449695667740781,
+        "MOTP": 0.9991748003043516,
+        "IDSW": 370,
+        "Frag": 214,
+        "IDF1": 0.6792595868342914
+      },
+      "pedestrian": {
+        "HOTA": 0.7009160646159397,
+        "DetA": 0.9222265233964346,
+        "AssA": 0.5327940036584614,
+        "LocA": 0.9875735781649072,
+        "MOTA": 0.904873812199857,
+        "MOTP": 0.9788836221920683,
+        "IDSW": 572,
+        "Frag": 201,
+        "IDF1": 0.6726317432242626
+      },
+      "lidar_usage": {
+        "boxes_lidar": 20550,
+        "boxes_camera": 0,
+        "scans_missing": 4,
+        "lidar_fraction": 1.0
+      }
+    },
+    {
+      "name": "cv_fusion",
+      "flags": [
+        "--lidar-dir",
+        "{velodyne}",
+        "--lift",
+        "height"
+      ],
+      "car": {
+        "HOTA": 0.9499532041615639,
+        "DetA": 0.9678571953142394,
+        "AssA": 0.9323805610905967,
+        "LocA": 0.9992371573527021,
+        "MOTA": 0.9656283566058003,
+        "MOTP": 0.9991039208413424,
+        "IDSW": 46,
+        "Frag": 29,
+        "IDF1": 0.9567691935093243
+      },
+      "pedestrian": {
+        "HOTA": 0.8155936675536419,
+        "DetA": 0.9416496814541717,
+        "AssA": 0.7065073991722063,
+        "LocA": 0.9891530585540536,
+        "MOTA": 0.9525901706345151,
+        "MOTP": 0.9840732863028745,
+        "IDSW": 248,
+        "Frag": 72,
+        "IDF1": 0.8256738614065888
+      },
+      "lidar_usage": {
+        "boxes_lidar": 16100,
+        "boxes_camera": 4923,
+        "scans_missing": 4,
+        "lidar_fraction": 0.7658279027731533
+      }
+    },
+    {
+      "name": "ctrv_fusion",
+      "flags": [
+        "--lidar-dir",
+        "{velodyne}",
+        "--lift",
+        "height",
+        "--motion",
+        "ctrv"
+      ],
+      "car": {
+        "HOTA": 0.9504947596042038,
+        "DetA": 0.968058712296444,
+        "AssA": 0.9332496774942975,
+        "LocA": 0.9991507923672666,
+        "MOTA": 0.966344432509846,
+        "MOTP": 0.9991737512577125,
+        "IDSW": 45,
+        "Frag": 29,
+        "IDF1": 0.956116457841535
+      },
+      "pedestrian": {
+        "HOTA": 0.803130065344141,
+        "DetA": 0.944267492237521,
+        "AssA": 0.6831596187630453,
+        "LocA": 0.9889632926724793,
+        "MOTA": 0.9583120465924185,
+        "MOTP": 0.9844753096618178,
+        "IDSW": 233,
+        "Frag": 38,
+        "IDF1": 0.8153758952955119
+      },
+      "lidar_usage": {
+        "boxes_lidar": 16100,
+        "boxes_camera": 4923,
+        "scans_missing": 4,
+        "lidar_fraction": 0.7658279027731533
+      }
+    },
+    {
+      "name": "cv_fusion_32beams",
+      "flags": [
+        "--lidar-dir",
+        "{velodyne}",
+        "--lift",
+        "height",
+        "--lidar-beams",
+        "32"
+      ],
+      "car": {
+        "HOTA": 0.9384038999099044,
+        "DetA": 0.9655712658380914,
+        "AssA": 0.9120010590032628,
+        "LocA": 0.9995022967848396,
+        "MOTA": 0.9616899391335482,
+        "MOTP": 0.9994922668165139,
+        "IDSW": 47,
+        "Frag": 35,
+        "IDF1": 0.9428536762921621
+      },
+      "pedestrian": {
+        "HOTA": 0.8238576276842862,
+        "DetA": 0.9369887209836609,
+        "AssA": 0.7245055209911307,
+        "LocA": 0.9878554705091935,
+        "MOTA": 0.9549402268315111,
+        "MOTP": 0.9837086129211018,
+        "IDSW": 232,
+        "Frag": 61,
+        "IDF1": 0.8385032258064516
+      },
+      "lidar_usage": {
+        "boxes_lidar": 15524,
+        "boxes_camera": 5472,
+        "scans_missing": 4,
+        "lidar_fraction": 0.7393789293198705
+      }
+    },
+    {
+      "name": "cv_fusion_16beams",
+      "flags": [
+        "--lidar-dir",
+        "{velodyne}",
+        "--lift",
+        "height",
+        "--lidar-beams",
+        "16"
+      ],
+      "car": {
+        "HOTA": 0.9263055546006568,
+        "DetA": 0.9647570793403425,
+        "AssA": 0.8893866103297687,
+        "LocA": 0.9994730148777583,
+        "MOTA": 0.9550065640291204,
+        "MOTP": 0.9994410863862601,
+        "IDSW": 94,
+        "Frag": 44,
+        "IDF1": 0.9246737481031867
+      },
+      "pedestrian": {
+        "HOTA": 0.8235303663264102,
+        "DetA": 0.9471087296181596,
+        "AssA": 0.7161463468383052,
+        "LocA": 0.9907173708314646,
+        "MOTA": 0.954735874118729,
+        "MOTP": 0.9840854391097202,
+        "IDSW": 229,
+        "Frag": 70,
+        "IDF1": 0.8221441850857261
+      },
+      "lidar_usage": {
+        "boxes_lidar": 14299,
+        "boxes_camera": 6695,
+        "scans_missing": 4,
+        "lidar_fraction": 0.6810993617223968
+      }
+    },
+    {
+      "name": "cv_lidar_only_16beams",
+      "flags": [
+        "--lidar-dir",
+        "{velodyne}",
+        "--lidar-mode",
+        "only",
+        "--lidar-beams",
+        "16"
+      ],
+      "car": {
+        "HOTA": 0.5658094987071661,
+        "DetA": 0.7090089069564813,
+        "AssA": 0.45153228128373574,
+        "LocA": 0.9990436407792836,
+        "MOTA": 0.6614154433703305,
+        "MOTP": 0.9992745721182981,
+        "IDSW": 428,
+        "Frag": 318,
+        "IDF1": 0.5417799149766535
+      },
+      "pedestrian": {
+        "HOTA": 0.6984022042304985,
+        "DetA": 0.8734289733812951,
+        "AssA": 0.5585562644115716,
+        "LocA": 0.9863274883370635,
+        "MOTA": 0.8576683355471544,
+        "MOTP": 0.9778932884466329,
+        "IDSW": 619,
+        "Frag": 219,
+        "IDF1": 0.6782220331773713
+      },
+      "lidar_usage": {
+        "boxes_lidar": 18665,
+        "boxes_camera": 0,
+        "scans_missing": 4,
+        "lidar_fraction": 1.0
+      }
+    }
+  ]
+}

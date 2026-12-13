@@ -1,0 +1,87 @@
+{
+  "split": "train",
+  "dets": "oracle",
+  "variant": "cv_fusion",
+  "runs": [
+    {
+      "std_scale": 1.0,
+      "check_rel": 0.0,
+      "car_HOTA": 0.7697961765293051,
+      "ped_HOTA": 0.7973160856003073,
+      "score": 0.7835561310648063,
+      "lidar_fraction": 0.927355220228385
+    },
+    {
+      "std_scale": 1.0,
+      "check_rel": 0.15,
+      "car_HOTA": 0.9469216480107024,
+      "ped_HOTA": 0.8913491090087122,
+      "score": 0.9191353785097074,
+      "lidar_fraction": 0.6613478792822186
+    },
+    {
+      "std_scale": 1.0,
+      "check_rel": 0.3,
+      "car_HOTA": 0.8712460878643262,
+      "ped_HOTA": 0.8599612323881923,
+      "score": 0.8656036601262593,
+      "lidar_fraction": 0.7948613376835236
+    },
+    {
+      "std_scale": 3.0,
+      "check_rel": 0.0,
+      "car_HOTA": 0.7720961137653323,
+      "ped_HOTA": 0.793227702227896,
+      "score": 0.7826619079966142,
+      "lidar_fraction": 0.927355220228385
+    },
+    {
+      "std_scale": 3.0,
+      "check_rel": 0.15,
+      "car_HOTA": 0.963217265080079,
+      "ped_HOTA": 0.8907638786590477,
+      "score": 0.9269905718695634,
+      "lidar_fraction": 0.6613478792822186
+    },
+    {
+      "std_scale": 3.0,
+      "check_rel": 0.3,
+      "car_HOTA": 0.8837903675351716,
+      "ped_HOTA": 0.881373134004828,
+      "score": 0.8825817507699998,
+      "lidar_fraction": 0.7948613376835236
+    },
+    {
+      "std_scale": 10.0,
+      "check_rel": 0.0,
+      "car_HOTA": 0.7210050140495836,
+      "ped_HOTA": 0.7655897825241018,
+      "score": 0.7432973982868427,
+      "lidar_fraction": 0.927355220228385
+    },
+    {
+      "std_scale": 10.0,
+      "check_rel": 0.15,
+      "car_HOTA": 0.9363438326644989,
+      "ped_HOTA": 0.9070579437034416,
+      "score": 0.9217008881839703,
+      "lidar_fraction": 0.6613478792822186
+    },
+    {
+      "std_scale": 10.0,
+      "check_rel": 0.3,
+      "car_HOTA": 0.8817727550101642,
+      "ped_HOTA": 0.8518248481865772,
+      "score": 0.8667988015983707,
+      "lidar_fraction": 0.7948613376835236
+    }
+  ],
+  "chosen": {
+    "std_scale": 3.0,
+    "check_rel": 0.15,
+    "car_HOTA": 0.963217265080079,
+    "ped_HOTA": 0.8907638786590477,
+    "score": 0.9269905718695634,
+    "lidar_fraction": 0.6613478792822186
+  }
+}

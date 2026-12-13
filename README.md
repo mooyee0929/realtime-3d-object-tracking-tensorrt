@@ -36,11 +36,11 @@ Stretch：ROS 2 node、nuScenes-mini 六相機版本。
 
 ## 里程碑
 
-- [ ] M1 KITTI dataloader、偵測器 fine-tune、PyTorch baseline mAP
+- [x] M1 KITTI dataloader、偵測器 fine-tune、PyTorch baseline mAP
 - [ ] M2 ONNX 匯出、parity 測試、C++ ONNX Runtime 推論（Mac CoreML EP）
 - [ ] M3 3D lifting 三種作法、C++ EKF tracker、TrackEval HOTA
-- [ ] M3b LiDAR 投影與上限、camera–LiDAR late fusion、降線數實驗
-- [ ] M4 TensorRT backend、FP16／INT8、租 GPU 量 latency
+- [x] M3b LiDAR 投影與上限、camera–LiDAR late fusion、降線數實驗
+- [x] M4 TensorRT backend、FP16／INT8、租 GPU 量 latency
 - [ ] M5 Docker、demo 影片、英文 README 與數字表
 
 ## 資料與算力

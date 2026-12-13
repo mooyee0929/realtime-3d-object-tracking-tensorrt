@@ -1,0 +1,425 @@
+{
+  "gpu": "Tesla V100-PCIE-16GB",
+  "tool": "trtexec (TensorRT 8.6), --noDataTransfers, median GPU compute time",
+  "runs": [
+    {
+      "batch": 1,
+      "precision": "fp32",
+      "plain": {
+        "mean_ms": 7.84518,
+        "median_ms": 7.8457,
+        "p99_ms": 7.94934,
+        "qps": 127.423
+      },
+      "cuda_graph": {
+        "mean_ms": 7.085,
+        "median_ms": 7.08203,
+        "p99_ms": 7.14551,
+        "qps": 141.093
+      },
+      "per_image_ms": 7.8457,
+      "per_image_ms_cuda_graph": 7.082
+    },
+    {
+      "batch": 1,
+      "precision": "fp16",
+      "plain": {
+        "mean_ms": 3.72283,
+        "median_ms": 3.7251,
+        "p99_ms": 3.78784,
+        "qps": 268.42
+      },
+      "cuda_graph": {
+        "mean_ms": 3.30996,
+        "median_ms": 3.30859,
+        "p99_ms": 3.33618,
+        "qps": 301.885
+      },
+      "per_image_ms": 3.7251,
+      "per_image_ms_cuda_graph": 3.3086
+    },
+    {
+      "batch": 1,
+      "precision": "int8",
+      "plain": {
+        "mean_ms": 3.72161,
+        "median_ms": 3.72119,
+        "p99_ms": 3.77686,
+        "qps": 268.508
+      },
+      "cuda_graph": {
+        "mean_ms": 3.29742,
+        "median_ms": 3.2959,
+        "p99_ms": 3.33411,
+        "qps": 303.035
+      },
+      "per_image_ms": 3.7212,
+      "per_image_ms_cuda_graph": 3.2959
+    },
+    {
+      "batch": 4,
+      "precision": "fp32",
+      "plain": {
+        "mean_ms": 21.0964,
+        "median_ms": 21.084,
+        "p99_ms": 21.3473,
+        "qps": 47.3954
+      },
+      "cuda_graph": {
+        "mean_ms": 20.3398,
+        "median_ms": 20.3273,
+        "p99_ms": 20.6055,
+        "qps": 49.1586
+      },
+      "per_image_ms": 5.271,
+      "per_image_ms_cuda_graph": 5.0818
+    },
+    {
+      "batch": 4,
+      "precision": "fp16",
+      "plain": {
+        "mean_ms": 8.62862,
+        "median_ms": 8.6272,
+        "p99_ms": 8.71216,
+        "qps": 115.857
+      },
+      "cuda_graph": {
+        "mean_ms": 7.83107,
+        "median_ms": 7.82861,
+        "p99_ms": 7.88367,
+        "qps": 127.655
+      },
+      "per_image_ms": 2.1568,
+      "per_image_ms_cuda_graph": 1.9572
+    },
+    {
+      "batch": 4,
+      "precision": "int8",
+      "plain": {
+        "mean_ms": 8.56497,
+        "median_ms": 8.56543,
+        "p99_ms": 8.66608,
+        "qps": 116.718
+      },
+      "cuda_graph": {
+        "mean_ms": 7.82988,
+        "median_ms": 7.82422,
+        "p99_ms": 7.90527,
+        "qps": 127.674
+      },
+      "per_image_ms": 2.1414,
+      "per_image_ms_cuda_graph": 1.9561
+    },
+    {
+      "batch": 8,
+      "precision": "fp32",
+      "plain": {
+        "mean_ms": 39.1493,
+        "median_ms": 39.1133,
+        "p99_ms": 39.7051,
+        "qps": 25.5415
+      },
+      "cuda_graph": {
+        "mean_ms": 38.4424,
+        "median_ms": 38.4268,
+        "p99_ms": 38.9736,
+        "qps": 26.0113
+      },
+      "per_image_ms": 4.8892,
+      "per_image_ms_cuda_graph": 4.8034
+    },
+    {
+      "batch": 8,
+      "precision": "fp16",
+      "plain": {
+        "mean_ms": 14.0868,
+        "median_ms": 14.075,
+        "p99_ms": 14.2173,
+        "qps": 70.975
+      },
+      "cuda_graph": {
+        "mean_ms": 13.3923,
+        "median_ms": 13.3887,
+        "p99_ms": 13.5188,
+        "qps": 74.6557
+      },
+      "per_image_ms": 1.7594,
+      "per_image_ms_cuda_graph": 1.6736
+    },
+    {
+      "batch": 8,
+      "precision": "int8",
+      "plain": {
+        "mean_ms": 14.1669,
+        "median_ms": 14.167,
+        "p99_ms": 14.2551,
+        "qps": 70.5739
+      },
+      "cuda_graph": {
+        "mean_ms": 13.3264,
+        "median_ms": 13.325,
+        "p99_ms": 13.3918,
+        "qps": 75.0249
+      },
+      "per_image_ms": 1.7709,
+      "per_image_ms_cuda_graph": 1.6656
+    }
+  ],
+  "engines_b1": {
+    "fp32": {
+      "layers": 142,
+      "layers_by_output_precision": {
+        "fp32": 142
+      },
+      "profiled_layers": 142,
+      "profile_total_ms": 8.1701,
+      "time_share_by_precision": {
+        "fp32": 1.0
+      },
+      "time_share_by_layer_type": {
+        "CaskConvolution": 0.5007,
+        "Myelin": 0.3295,
+        "CaskGemmConvolution": 0.0802,
+        "PointWiseV2": 0.0401,
+        "Reformat": 0.0313,
+        "CaskPooling": 0.0128,
+        "Resize": 0.0053,
+        "NoOp": 0.0
+      },
+      "slowest_layers": [
+        {
+          "name": "{ForeignNode[/model/model/encoder/aifi.0/Constant_output_0.../model/model/decoder/bbox_embed.0/layers.2/Add]}",
+          "type": "Myelin",
+          "precision": "fp32",
+          "ms": 1.28
+        },
+        {
+          "name": "{ForeignNode[onnx::MatMul_4212 + (Unnamed Layer* 1882) [Shuffle].../model/model/decoder/Sigmoid_2]}",
+          "type": "Myelin",
+          "precision": "fp32",
+          "ms": 0.5747
+        },
+        {
+          "name": "{ForeignNode[onnx::MatMul_4192 + (Unnamed Layer* 1850) [Shuffle].../model/Gather_1]}",
+          "type": "Myelin",
+          "precision": "fp32",
+          "ms": 0.5436
+        },
+        {
+          "name": "{ForeignNode[model.model.encoder.aifi.0.layers.0.self_attn_layer_norm.weight + (Unnamed Layer* 233) [Shuffle].../model/m",
+          "type": "Myelin",
+          "precision": "fp32",
+          "ms": 0.2696
+        },
+        {
+          "name": "/model/model/encoder/downsample_convs.0/conv/Conv",
+          "type": "CaskConvolution",
+          "precision": "fp32",
+          "ms": 0.246
+        },
+        {
+          "name": "/model/model/backbone/model/encoder/stages.3/layers.0/layer/layer.1/convolution/Conv + onnx::Mul_3828 + /model/model/bac",
+          "type": "CaskConvolution",
+          "precision": "fp32",
+          "ms": 0.2309
+        },
+        {
+          "name": "/model/model/backbone/model/encoder/stages.3/layers.1/layer/layer.1/convolution/Conv + onnx::Mul_3858 + /model/model/bac",
+          "type": "CaskConvolution",
+          "precision": "fp32",
+          "ms": 0.2281
+        },
+        {
+          "name": "/model/model/backbone/model/encoder/stages.3/layers.1/layer/layer.0/convolution/Conv + onnx::Mul_3848 + /model/model/bac",
+          "type": "CaskConvolution",
+          "precision": "fp32",
+          "ms": 0.224
+        },
+        {
+          "name": "/model/model/backbone/model/embedder/embedder/embedder.2/convolution/Conv + onnx::Mul_3658 + /model/model/backbone/model",
+          "type": "CaskConvolution",
+          "precision": "fp32",
+          "ms": 0.1972
+        },
+        {
+          "name": "/model/model/encoder/fpn_blocks.1/conv2/conv/Conv || /model/model/encoder/fpn_blocks.1/conv1/conv/Conv",
+          "type": "CaskGemmConvolution",
+          "precision": "fp32",
+          "ms": 0.1583
+        }
+      ]
+    },
+    "fp16": {
+      "layers": 129,
+      "layers_by_output_precision": {
+        "fp32": 7,
+        "fp16": 122
+      },
+      "profiled_layers": 129,
+      "profile_total_ms": 4.0883,
+      "time_share_by_precision": {
+        "fp16": 0.9863,
+        "fp32": 0.0137
+      },
+      "time_share_by_layer_type": {
+        "CaskConvolution": 0.3874,
+        "Myelin": 0.3838,
+        "CaskGemmConvolution": 0.1051,
+        "PointWiseV2": 0.0707,
+        "Reformat": 0.0321,
+        "CaskPooling": 0.0161,
+        "Resize": 0.0048,
+        "NoOp": 0.0
+      },
+      "slowest_layers": [
+        {
+          "name": "{ForeignNode[/model/model/encoder/aifi.0/Constant_output_0.../model/model/decoder/bbox_embed.0/layers.2/Add]}",
+          "type": "Myelin",
+          "precision": "fp16",
+          "ms": 0.6656
+        },
+        {
+          "name": "{ForeignNode[onnx::MatMul_4192 + (Unnamed Layer* 1850) [Shuffle].../model/Gather_1]}",
+          "type": "Myelin",
+          "precision": "fp16",
+          "ms": 0.3563
+        },
+        {
+          "name": "{ForeignNode[onnx::MatMul_4212 + (Unnamed Layer* 1882) [Shuffle].../model/model/decoder/Sigmoid_2]}",
+          "type": "Myelin",
+          "precision": "fp16",
+          "ms": 0.3536
+        },
+        {
+          "name": "{ForeignNode[model.model.encoder.aifi.0.layers.0.self_attn_layer_norm.weight + (Unnamed Layer* 233) [Shuffle].../model/m",
+          "type": "Myelin",
+          "precision": "fp16",
+          "ms": 0.166
+        },
+        {
+          "name": "/model/model/backbone/model/embedder/embedder/embedder.2/convolution/Conv + onnx::Mul_3658 + /model/model/backbone/model",
+          "type": "CaskConvolution",
+          "precision": "fp16",
+          "ms": 0.0887
+        },
+        {
+          "name": "/model/model/backbone/model/encoder/stages.3/layers.0/layer/layer.1/convolution/Conv + onnx::Mul_3828 + /model/model/bac",
+          "type": "CaskConvolution",
+          "precision": "fp16",
+          "ms": 0.0721
+        },
+        {
+          "name": "/model/model/backbone/model/encoder/stages.3/layers.1/layer/layer.1/convolution/Conv + onnx::Mul_3858 + /model/model/bac",
+          "type": "CaskConvolution",
+          "precision": "fp16",
+          "ms": 0.0692
+        },
+        {
+          "name": "/model/model/backbone/model/encoder/stages.3/layers.1/layer/layer.0/convolution/Conv + onnx::Mul_3848 + /model/model/bac",
+          "type": "CaskConvolution",
+          "precision": "fp16",
+          "ms": 0.0667
+        },
+        {
+          "name": "/model/model/encoder/downsample_convs.0/conv/Conv + PWN(PWN(/model/model/encoder/downsample_convs.0/activation/Sigmoid),",
+          "type": "CaskConvolution",
+          "precision": "fp16",
+          "ms": 0.0663
+        },
+        {
+          "name": "/model/model/backbone/model/embedder/embedder/embedder.1/convolution/Conv + onnx::Mul_3648 + /model/model/backbone/model",
+          "type": "CaskConvolution",
+          "precision": "fp16",
+          "ms": 0.0584
+        }
+      ]
+    },
+    "int8": {
+      "layers": 140,
+      "layers_by_output_precision": {
+        "fp16": 133,
+        "int8": 5,
+        "fp32": 2
+      },
+      "profiled_layers": 140,
+      "profile_total_ms": 4.0348,
+      "time_share_by_precision": {
+        "fp16": 0.9445,
+        "fp32": 0.0021,
+        "int8": 0.0534
+      },
+      "time_share_by_layer_type": {
+        "CaskConvolution": 0.3906,
+        "Myelin": 0.3774,
+        "CaskGemmConvolution": 0.1035,
+        "PointWiseV2": 0.0726,
+        "Reformat": 0.0379,
+        "CaskPooling": 0.0132,
+        "Resize": 0.0047,
+        "NoOp": 0.0
+      },
+      "slowest_layers": [
+        {
+          "name": "{ForeignNode[/model/model/encoder/aifi.0/Constant_output_0.../model/model/decoder/bbox_embed.0/layers.2/Add]}",
+          "type": "Myelin",
+          "precision": "fp16",
+          "ms": 0.6555
+        },
+        {
+          "name": "{ForeignNode[onnx::MatMul_4192 + (Unnamed Layer* 1850) [Shuffle].../model/Gather_1]}",
+          "type": "Myelin",
+          "precision": "fp16",
+          "ms": 0.3512
+        },
+        {
+          "name": "{ForeignNode[onnx::MatMul_4212 + (Unnamed Layer* 1882) [Shuffle].../model/model/decoder/Sigmoid_2]}",
+          "type": "Myelin",
+          "precision": "fp16",
+          "ms": 0.3429
+        },
+        {
+          "name": "{ForeignNode[model.model.encoder.aifi.0.layers.0.self_attn_layer_norm.weight + (Unnamed Layer* 233) [Shuffle].../model/m",
+          "type": "Myelin",
+          "precision": "fp16",
+          "ms": 0.1451
+        },
+        {
+          "name": "/model/model/backbone/model/embedder/embedder/embedder.2/convolution/Conv + onnx::Mul_3658 + /model/model/backbone/model",
+          "type": "CaskConvolution",
+          "precision": "int8",
+          "ms": 0.0942
+        },
+        {
+          "name": "/model/model/backbone/model/encoder/stages.3/layers.1/layer/layer.0/convolution/Conv + onnx::Mul_3848 + /model/model/bac",
+          "type": "CaskConvolution",
+          "precision": "fp16",
+          "ms": 0.077
+        },
+        {
+          "name": "/model/model/backbone/model/encoder/stages.3/layers.0/layer/layer.1/convolution/Conv + onnx::Mul_3828 + /model/model/bac",
+          "type": "CaskConvolution",
+          "precision": "fp16",
+          "ms": 0.0725
+        },
+        {
+          "name": "/model/model/backbone/model/encoder/stages.3/layers.1/layer/layer.1/convolution/Conv + onnx::Mul_3858 + /model/model/bac",
+          "type": "CaskConvolution",
+          "precision": "fp16",
+          "ms": 0.0708
+        },
+        {
+          "name": "/model/model/encoder/downsample_convs.0/conv/Conv + PWN(PWN(/model/model/encoder/downsample_convs.0/activation/Sigmoid),",
+          "type": "CaskConvolution",
+          "precision": "fp16",
+          "ms": 0.0658
+        },
+        {
+          "name": "/model/model/backbone/model/embedder/embedder/embedder.1/convolution/Conv + onnx::Mul_3648 + /model/model/backbone/model",
+          "type": "CaskConvolution",
+          "precision": "int8",
+          "ms": 0.0566
+        }
+      ]
+    }
+  }
+}

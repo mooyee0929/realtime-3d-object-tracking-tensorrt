@@ -1,0 +1,1 @@
+LiDAR parameters from the training split: --lidar-cluster mode --lidar-offset-model extent --lidar-offset-car 0.030 --lidar-offset-ped 0.042 --lidar-std-car 0.342,0.186 --lidar-std-ped 0.100,0.100 --lidar-std-scale 3 --lidar-check-rel 0.15

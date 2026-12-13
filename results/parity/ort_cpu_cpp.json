@@ -1,0 +1,69 @@
+{
+  "name": "onnxruntime_cpu_cpp",
+  "reference": "results/raw/png/torch_fp32",
+  "other": "results/raw/png/ort_cpu_cpp",
+  "images": 100,
+  "score_threshold": 0.3,
+  "aggregate": {
+    "n_ref_dets": {
+      "mean": 11.1,
+      "max": 49.0,
+      "min": 1.0
+    },
+    "n_other_dets": {
+      "mean": 11.1,
+      "max": 49.0,
+      "min": 1.0
+    },
+    "det_recall": {
+      "mean": 1.0,
+      "max": 1.0,
+      "min": 1.0
+    },
+    "det_precision": {
+      "mean": 1.0,
+      "max": 1.0,
+      "min": 1.0
+    },
+    "matched_iou_mean": {
+      "mean": 0.999998072385788,
+      "max": 1.0,
+      "min": 0.9999901056289673
+    },
+    "matched_iou_min": {
+      "mean": 0.9999940472841263,
+      "max": 1.0,
+      "min": 0.99994957447052
+    },
+    "matched_score_abs_max": {
+      "mean": 2.880096435546875e-06,
+      "max": 6.73532485961914e-05,
+      "min": 5.960464477539063e-08
+    },
+    "matched_score_abs_mean": {
+      "mean": 5.441579561704657e-07,
+      "max": 5.255639734969009e-06,
+      "min": 5.960464477539063e-08
+    },
+    "raw_logit_max_abs": {
+      "mean": 0.10032364130020141,
+      "max": 2.709469795227051,
+      "min": 2.6702880859375e-05
+    },
+    "raw_box_max_abs": {
+      "mean": 0.017574570663273333,
+      "max": 0.5603370666503906,
+      "min": 1.0132789611816406e-06
+    },
+    "same_query_order_top10": {
+      "mean": 1.0,
+      "max": 1.0,
+      "min": 1.0
+    }
+  },
+  "cpp_preprocess_vs_python": {
+    "image": "000000000139.png",
+    "max_abs": 0.0,
+    "mean_abs": 0.0
+  }
+}

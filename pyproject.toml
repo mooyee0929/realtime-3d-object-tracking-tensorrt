@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rt3d"
+version = "0.1.0"
+description = "Python side of realtime-3d-object-tracking-tensorrt: ONNX export, parity tests, COCO/KITTI evaluation, KITTI fine-tuning"
+requires-python = ">=3.10"
+dependencies = [
+  "numpy>=1.26",
+  "torch>=2.4",
+  "transformers>=4.45",
+  "onnx>=1.16",
+  "onnxruntime>=1.18",
+  "opencv-python-headless>=4.9",
+  "pycocotools>=2.0.7",
+  "pillow>=10",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "slow: needs torch + model weights (run through Slurm, not on the login node)",
+]
