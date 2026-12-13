@@ -35,7 +35,8 @@ add_library(rt3d_core
   cpp/src/sim.cpp
   cpp/src/image.cpp
   cpp/src/postprocess.cpp
-  cpp/src/bev_render.cpp)
+  cpp/src/bev_render.cpp
+  cpp/src/kitti_io.cpp)
 target_include_directories(rt3d_core PUBLIC cpp/include third_party)
 target_link_libraries(rt3d_core PUBLIC Eigen3::Eigen Threads::Threads)
 target_compile_options(rt3d_core PRIVATE -Wall -Wextra)
@@ -43,12 +44,12 @@ target_compile_options(rt3d_core PRIVATE -Wall -Wextra)
 add_executable(sim_eval cpp/apps/sim_eval.cpp)
 target_link_libraries(sim_eval PRIVATE rt3d_core)
 
-set(RT3D_BACKEND_SOURCES)
-set(RT3D_BACKEND_LIBS)
-set(RT3D_BACKEND_DEFS)
+# Detector backends. rt3d_detect always exists (the factory reports missing backends at run
+# time); TensorRT and ONNX Runtime sources are added when enabled.
+add_library(rt3d_detect cpp/src/detector_factory.cpp)
+target_link_libraries(rt3d_detect PUBLIC rt3d_core)
 
 if(RT3D_WITH_TRT)
-  enable_language(CUDA)
   find_package(CUDAToolkit REQUIRED)
   set(TRT_ROOT $ENV{TRT_ROOT} CACHE PATH "TensorRT root")
   find_path(TRT_INCLUDE NvInfer.h HINTS ${TRT_ROOT}/include)
@@ -57,36 +58,39 @@ if(RT3D_WITH_TRT)
   if(NOT TRT_INCLUDE OR NOT TRT_NVINFER OR NOT TRT_ONNXPARSER)
     message(FATAL_ERROR "TensorRT not found (set TRT_ROOT)")
   endif()
-  add_library(rt3d_trt cpp/src/trt_detector.cpp cpp/src/trt_builder.cpp)
-  target_include_directories(rt3d_trt PUBLIC ${TRT_INCLUDE})
-  target_link_libraries(rt3d_trt PUBLIC rt3d_core ${TRT_NVINFER} ${TRT_ONNXPARSER} CUDA::cudart)
-  target_compile_definitions(rt3d_trt PUBLIC RT3D_WITH_TRT)
-  list(APPEND RT3D_BACKEND_LIBS rt3d_trt)
+  target_sources(rt3d_detect PRIVATE cpp/src/trt_detector.cpp cpp/src/trt_builder.cpp)
+  target_include_directories(rt3d_detect PUBLIC ${TRT_INCLUDE})
+  target_link_libraries(rt3d_detect PUBLIC ${TRT_NVINFER} ${TRT_ONNXPARSER} CUDA::cudart)
+  target_compile_definitions(rt3d_detect PUBLIC RT3D_WITH_TRT)
   add_executable(build_engine cpp/apps/build_engine.cpp)
-  target_link_libraries(build_engine PRIVATE rt3d_trt)
+  target_link_libraries(build_engine PRIVATE rt3d_detect)
 endif()
 
 if(RT3D_WITH_ORT)
-  # ORT_LIB: libonnxruntime.so (e.g. from the onnxruntime-gpu wheel).
-  # ORT_INCLUDE: directory with onnxruntime_cxx_api.h (headers of the same release).
+  # ORT_LIB: libonnxruntime.so.<ver> (e.g. from the onnxruntime-gpu wheel's capi/ folder).
+  # Headers of the same release are vendored in third_party/onnxruntime (MIT).
   set(ORT_LIB "" CACHE FILEPATH "Path to libonnxruntime.so")
-  set(ORT_INCLUDE "" CACHE PATH "Directory with onnxruntime_cxx_api.h")
-  if(NOT EXISTS "${ORT_LIB}" OR NOT EXISTS "${ORT_INCLUDE}/onnxruntime_cxx_api.h")
-    message(FATAL_ERROR "Set ORT_LIB and ORT_INCLUDE (see scripts/fetch_ort_headers.sh)")
+  if(NOT EXISTS "${ORT_LIB}")
+    message(FATAL_ERROR "Set ORT_LIB to libonnxruntime.so (see README)")
   endif()
-  add_library(rt3d_ort cpp/src/ort_detector.cpp)
-  target_include_directories(rt3d_ort PUBLIC ${ORT_INCLUDE})
-  target_link_libraries(rt3d_ort PUBLIC rt3d_core ${ORT_LIB})
-  target_compile_definitions(rt3d_ort PUBLIC RT3D_WITH_ORT)
-  list(APPEND RT3D_BACKEND_LIBS rt3d_ort)
+  # The wheel ships only the versioned file; give the loader its SONAME next to the binaries.
+  set(ORT_LINK_DIR ${CMAKE_BINARY_DIR}/ort_lib)
+  file(MAKE_DIRECTORY ${ORT_LINK_DIR})
+  file(CREATE_LINK ${ORT_LIB} ${ORT_LINK_DIR}/libonnxruntime.so.1 SYMBOLIC)
+  file(CREATE_LINK ${ORT_LIB} ${ORT_LINK_DIR}/libonnxruntime.so SYMBOLIC)
+  target_sources(rt3d_detect PRIVATE cpp/src/ort_detector.cpp)
+  target_include_directories(rt3d_detect PUBLIC third_party/onnxruntime)
+  target_link_directories(rt3d_detect PUBLIC ${ORT_LINK_DIR})
+  target_link_libraries(rt3d_detect PUBLIC onnxruntime)
+  target_compile_definitions(rt3d_detect PUBLIC RT3D_WITH_ORT)
+  set(CMAKE_BUILD_RPATH ${ORT_LINK_DIR})
 endif()
 
-if(RT3D_BACKEND_LIBS)
-  add_executable(bench_detector cpp/apps/bench_detector.cpp)
-  target_link_libraries(bench_detector PRIVATE ${RT3D_BACKEND_LIBS})
-  add_executable(track cpp/apps/track.cpp)
-  target_link_libraries(track PRIVATE ${RT3D_BACKEND_LIBS})
-endif()
+add_executable(bench_detector cpp/apps/bench_detector.cpp)
+target_link_libraries(bench_detector PRIVATE rt3d_detect)
+add_executable(track cpp/apps/track.cpp)
+target_link_libraries(track PRIVATE rt3d_detect)
+set_target_properties(bench_detector track PROPERTIES CXX_STANDARD 20)
 
 if(RT3D_BUILD_TESTS)
   include(FetchContent)
@@ -104,7 +108,8 @@ if(RT3D_BUILD_TESTS)
     cpp/tests/test_sim_pipeline.cpp
     cpp/tests/test_queue.cpp
     cpp/tests/test_image.cpp
-    cpp/tests/test_postprocess.cpp)
+    cpp/tests/test_postprocess.cpp
+    cpp/tests/test_kitti_io.cpp)
   target_link_libraries(rt3d_tests PRIVATE rt3d_core Catch2::Catch2WithMain)
   include(CTest)
   include(${catch2_SOURCE_DIR}/extras/Catch.cmake)

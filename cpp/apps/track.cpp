@@ -1,0 +1,274 @@
+// Real-time camera 3-D multi-object tracking.
+//
+//   track run --video x.mp4 --backend {onnx,trt} --model M [--out demo.mp4]
+//   track run --images <dir of frames> --calib calib.txt --oxts oxts.txt --backend trt --model M
+//
+// Pipeline (one thread per stage, bounded queues in between):
+//   reader (ffmpeg pipe or image files) -> detector (C++ preprocess + backend + postprocess)
+//   -> lifting + tracking + rendering (main thread) -> ffmpeg encoder or PNG frames.
+// With --realtime the reader drops the oldest frame when the detector falls behind, which is
+// what a live camera needs; offline runs keep every frame.
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <dirent.h>
+#include <iostream>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "rt3d/bev_render.hpp"
+#include "rt3d/bounded_queue.hpp"
+#include "rt3d/detector.hpp"
+#include "rt3d/image.hpp"
+#include "rt3d/kitti_io.hpp"
+#include "rt3d/lifting.hpp"
+#include "rt3d/postprocess.hpp"
+#include "rt3d/tracker.hpp"
+
+using namespace rt3d;
+using Clock = std::chrono::steady_clock;
+
+namespace {
+
+struct Args {
+  std::string video, images, calib, oxts, backend = "trt", model, out, out_dir;
+  std::string label_map = "coco";  // coco (pretrained) | kitti (fine-tuned 3-class model)
+  std::string motion = "cv";
+  double fps = 10.0, score_thr = 0.4, cam_height = 1.65, pitch = 0.0;
+  int max_frames = -1, threads = 0;
+  bool realtime = false;
+};
+
+struct Frame {
+  int index;
+  ImageU8 img;
+  Clock::time_point captured;
+};
+
+struct DetFrame {
+  Frame frame;
+  std::vector<Box2D> boxes;
+  double detect_ms;
+};
+
+// Maps detector labels to tracker classes: 0 car, 1 pedestrian, 2 cyclist; -1 = ignore.
+int tracker_class(const std::string& map, int label) {
+  if (map == "kitti") return label <= 2 ? label : -1;
+  switch (label) {  // COCO-80 indices
+    case 2: case 5: case 7: return 0;  // car, bus, truck
+    case 0: return 1;                  // person
+    case 1: case 3: return 2;          // bicycle, motorcycle
+    default: return -1;
+  }
+}
+
+double center_offset(int cls) { return cls == 0 ? 1.5 : 0.3; }
+
+bool probe_video(const std::string& path, int& w, int& h) {
+  const std::string cmd = "ffprobe -v error -select_streams v:0 -show_entries stream=width,height "
+                          "-of csv=p=0:s=x \"" + path + "\"";
+  FILE* p = popen(cmd.c_str(), "r");
+  if (!p) return false;
+  const int n = std::fscanf(p, "%dx%d", &w, &h);
+  pclose(p);
+  return n == 2;
+}
+
+std::vector<std::string> list_images(const std::string& dir) {
+  std::vector<std::string> out;
+  if (DIR* d = opendir(dir.c_str())) {
+    while (dirent* e = readdir(d)) {
+      const std::string n = e->d_name;
+      if (n.size() > 4 && (n.ends_with(".png") || n.ends_with(".jpg"))) out.push_back(dir + "/" + n);
+    }
+    closedir(d);
+  }
+  std::sort(out.begin(), out.end());
+  return out;
+}
+
+void usage() {
+  std::cerr << "usage: track run (--video F | --images DIR) --backend {onnx,trt} --model M\n"
+               "       [--calib KITTI_CALIB] [--oxts KITTI_OXTS] [--fps 10] [--out demo.mp4 |\n"
+               "       --out-dir DIR] [--label-map coco|kitti] [--motion cv|ctrv] [--realtime]\n"
+               "       [--max-frames N] [--score-thr 0.4] [--cam-height 1.65] [--pitch 0]\n";
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  if (argc < 2 || std::strcmp(argv[1], "run") != 0) {
+    usage();
+    return 2;
+  }
+  Args a;
+  for (int i = 2; i < argc; ++i) {
+    auto next = [&]() -> std::string {
+      if (i + 1 >= argc) throw std::runtime_error(std::string("missing value for ") + argv[i]);
+      return argv[++i];
+    };
+    const std::string k = argv[i];
+    if (k == "--video") a.video = next();
+    else if (k == "--images") a.images = next();
+    else if (k == "--calib") a.calib = next();
+    else if (k == "--oxts") a.oxts = next();
+    else if (k == "--backend") a.backend = next();
+    else if (k == "--model") a.model = next();
+    else if (k == "--out") a.out = next();
+    else if (k == "--out-dir") a.out_dir = next();
+    else if (k == "--label-map") a.label_map = next();
+    else if (k == "--motion") a.motion = next();
+    else if (k == "--fps") a.fps = std::stod(next());
+    else if (k == "--score-thr") a.score_thr = std::stod(next());
+    else if (k == "--cam-height") a.cam_height = std::stod(next());
+    else if (k == "--pitch") a.pitch = std::stod(next());
+    else if (k == "--max-frames") a.max_frames = std::stoi(next());
+    else if (k == "--threads") a.threads = std::stoi(next());
+    else if (k == "--realtime") a.realtime = true;
+    else {
+      usage();
+      return 2;
+    }
+  }
+  if ((a.video.empty() == a.images.empty()) || a.model.empty()) {
+    usage();
+    return 2;
+  }
+
+  try {
+    PinholeCamera cam = a.calib.empty() ? PinholeCamera{} : read_kitti_calib(a.calib);
+    cam.height_above_ground = a.cam_height;
+    cam.pitch = a.pitch;
+    std::vector<Pose2> poses;
+    if (!a.oxts.empty()) poses = read_oxts_poses(a.oxts);
+
+    auto det = make_detector(a.backend, a.model, a.threads);
+    std::cerr << "backend " << det->name() << "\n";
+
+    BoundedQueue<Frame> q_frames(4);
+    BoundedQueue<DetFrame> q_dets(4);
+
+    // Stage 1: reader.
+    std::thread reader([&] {
+      int idx = 0;
+      if (!a.video.empty()) {
+        int w = 0, h = 0;
+        if (!probe_video(a.video, w, h)) {
+          std::cerr << "ffprobe failed for " << a.video << "\n";
+          q_frames.close();
+          return;
+        }
+        const std::string cmd = "ffmpeg -v error -i \"" + a.video + "\" -f rawvideo -pix_fmt rgb24 -";
+        FILE* p = popen(cmd.c_str(), "r");
+        const size_t bytes = static_cast<size_t>(w) * h * 3;
+        while (p && (a.max_frames < 0 || idx < a.max_frames)) {
+          Frame f{idx, {}, {}};
+          f.img.width = w;
+          f.img.height = h;
+          f.img.data.resize(bytes);
+          if (std::fread(f.img.data.data(), 1, bytes, p) != bytes) break;
+          f.captured = Clock::now();
+          ++idx;
+          if (!q_frames.push(std::move(f), a.realtime)) break;
+        }
+        if (p) pclose(p);
+      } else {
+        for (const auto& path : list_images(a.images)) {
+          if (a.max_frames >= 0 && idx >= a.max_frames) break;
+          Frame f{idx++, load_rgb(path), Clock::now()};
+          if (!q_frames.push(std::move(f), a.realtime)) break;
+        }
+      }
+      q_frames.close();
+    });
+
+    // Stage 2: detector.
+    std::thread detector([&] {
+      const int W = det->input_w(), H = det->input_h();
+      std::vector<float> in(3 * static_cast<size_t>(W) * H),
+          logits(static_cast<size_t>(det->num_queries()) * det->num_classes()),
+          boxes(static_cast<size_t>(det->num_queries()) * 4);
+      while (auto f = q_frames.pop()) {
+        const auto t0 = Clock::now();
+        preprocess_bilinear_chw(f->img, W, H, in.data());
+        det->infer(in.data(), logits.data(), boxes.data(), nullptr);
+        auto b = postprocess_rtdetr(logits.data(), boxes.data(), det->num_queries(),
+                                    det->num_classes(), f->img.width, f->img.height, 100,
+                                    static_cast<float>(a.score_thr));
+        const double ms = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+        if (!q_dets.push(DetFrame{std::move(*f), std::move(b), ms})) break;
+      }
+      q_dets.close();
+    });
+
+    // Stage 3: lifting, tracking, rendering, output.
+    TrackerParams tp;
+    tp.model = a.motion == "ctrv" ? MotionModel::CTRV : MotionModel::ConstantVelocity;
+    MultiObjectTracker tracker(tp);
+    std::unique_ptr<BevRenderer> bev;  // created at the first frame, square with its height
+    FILE* enc = nullptr;
+    int n = 0;
+    std::vector<double> e2e;
+    while (auto d = q_dets.pop()) {
+      const Pose2 pose = d->frame.index < static_cast<int>(poses.size()) ? poses[d->frame.index] : Pose2{};
+      std::vector<Detection> dets3d;
+      ImageU8 cam_img = d->frame.img;
+      for (const auto& b : d->boxes) {
+        const int cls = tracker_class(a.label_map, b.label);
+        if (cls < 0) continue;
+        draw_rect(cam_img, static_cast<int>(b.x1), static_cast<int>(b.y1), static_cast<int>(b.x2),
+                  static_cast<int>(b.y2), {255, 255, 0}, 2);
+        const auto l = lift_box(cam, b.x1, b.y1, b.x2, b.y2, 2.0, center_offset(cls));
+        if (l) dets3d.push_back({l->ground, l->cov, cls, b.score});
+      }
+      const auto tracks = tracker.step(dets3d, 1.0 / a.fps, pose);
+      const double lat =
+          std::chrono::duration<double, std::milli>(Clock::now() - d->frame.captured).count();
+      e2e.push_back(lat);
+
+      if (!a.out.empty() || !a.out_dir.empty()) {
+        if (!bev) bev = std::make_unique<BevRenderer>(std::max(cam_img.height, 360), 60.0);
+        ImageU8 panel = bev->render(tracks, pose);
+        ImageU8 frame = hconcat(cam_img, panel);
+        std::ostringstream txt;
+        txt.precision(1);
+        txt << std::fixed << "DET " << d->detect_ms << " MS  E2E " << lat << " MS  TRACKS "
+            << tracks.size();
+        draw_text(frame, 10, 10, txt.str(), {255, 255, 255}, 3);
+        if (!a.out_dir.empty()) {
+          char name[64];
+          std::snprintf(name, sizeof(name), "/%06d.png", d->frame.index);
+          save_png(a.out_dir + name, frame);
+        } else {
+          if (!enc) {
+            std::ostringstream cmd;
+            cmd << "ffmpeg -v error -y -f rawvideo -pix_fmt rgb24 -s " << frame.width << "x"
+                << frame.height << " -r " << a.fps
+                << " -i - -c:v libx264 -pix_fmt yuv420p -vf pad=ceil(iw/2)*2:ceil(ih/2)*2 \""
+                << a.out << "\"";
+            enc = popen(cmd.str().c_str(), "w");
+          }
+          if (enc) std::fwrite(frame.data.data(), 1, frame.data.size(), enc);
+        }
+      }
+      ++n;
+    }
+    reader.join();
+    detector.join();
+    if (enc) pclose(enc);
+    if (!e2e.empty()) {
+      std::sort(e2e.begin(), e2e.end());
+      std::cerr << "frames " << n << ", end-to-end latency p50 " << e2e[e2e.size() / 2]
+                << " ms, p99 " << e2e[std::min(e2e.size() - 1, e2e.size() * 99 / 100)]
+                << " ms, dropped " << q_frames.dropped() << "\n";
+    }
+  } catch (const std::exception& e) {
+    std::cerr << "error: " << e.what() << "\n";
+    return 1;
+  }
+  return 0;
+}

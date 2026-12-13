@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# GPU half of `make bench`: TensorRT engines (FP32 / FP16 / INT8 PTQ), C++ latency and raw
+# outputs, ONNX Runtime CUDA EP and PyTorch eager baselines, accuracy and parity vs PyTorch.
+# Needs the outputs of scripts/cpu_pipeline.sh (ONNX file, PyTorch reference dumps).
+set -euo pipefail
+export RT3D_GPU=1
+source scripts/env_greatlakes.sh
+PY="$RT3D_PY"
+THREADS="${SLURM_CPUS_PER_TASK:-4}"
+N_EVAL="${N_EVAL:-500}"
+N_CALIB="${N_CALIB:-300}"
+GPU_NAME="$(nvidia-smi --query-gpu=name --format=csv,noheader | head -1)"
+TAG="${GPU_TAG:-$(echo "$GPU_NAME" | tr -cs 'A-Za-z0-9' '_' | sed 's/_$//' | tr 'A-Z' 'a-z')}"
+mkdir -p engines results/raw results/latency results/coco results/parity
+nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv > "results/latency/${TAG}_gpu.csv"
+
+cmake -S . -B build-gpu -DCMAKE_BUILD_TYPE=Release -DRT3D_WITH_TRT=ON -DRT3D_WITH_ORT=ON \
+  -DORT_LIB="$ORT_LIB" -DRT3D_BUILD_TESTS=OFF >/dev/null
+cmake --build build-gpu -j "$THREADS"
+
+for p in fp32 fp16 int8; do
+  eng="engines/rtdetr_r18vd_${TAG}_${p}.engine"
+  if [ ! -f "$eng" ]; then
+    ./build-gpu/build_engine --onnx engines/rtdetr_r18vd.onnx --engine "$eng" --precision "$p" \
+      --calib-list data/coco/calib_files.txt --calib-dir data/coco/val2017 \
+      --calib-count "$N_CALIB" --calib-cache "engines/rtdetr_r18vd_${TAG}_int8.calib" \
+      2>&1 | tail -5
+  fi
+  d="results/raw/trt_${TAG}_${p}"
+  mkdir -p "$d"
+  ./build-gpu/bench_detector --backend trt --model "$eng" --list data/coco/eval_files.txt \
+    --image-dir data/coco/val2017 --max-images "$N_EVAL" --dump-dir "$d" --warmup 100 --iters 1000 \
+    --label "${GPU_NAME} / TensorRT 8.6 ${p^^}" --json "results/latency/trt_${TAG}_${p}.json"
+  "$PY" -m rt3d.coco_eval --dump-dir "$d" --name "tensorrt_${p}" --max-images "$N_EVAL" \
+    --out "results/coco/trt_${TAG}_${p}.json"
+  "$PY" -m rt3d.parity --ref results/raw/torch_fp32 --other "$d" --name "tensorrt_${p}" \
+    --max-images "$N_EVAL" --out "results/parity/trt_${TAG}_${p}.json"
+done
+
+# Python baselines on the same GPU: PyTorch eager FP32/FP16 and ONNX Runtime CUDA EP latency.
+"$PY" scripts/bench_python_gpu.py --onnx engines/rtdetr_r18vd.onnx --gpu-name "$GPU_NAME" \
+  --tag "${TAG}" || echo "python GPU baselines failed (non-fatal)"
+d="results/raw/ort_cuda_${TAG}"
+mkdir -p "$d"
+if "$PY" -m rt3d.run_backend --backend ort-cuda --onnx engines/rtdetr_r18vd.onnx --dump-dir "$d" \
+    --max-images "$N_EVAL"; then
+  "$PY" -m rt3d.coco_eval --dump-dir "$d" --name onnxruntime_cuda --max-images "$N_EVAL" \
+    --out "results/coco/ort_cuda_${TAG}.json"
+  "$PY" -m rt3d.parity --ref results/raw/torch_fp32 --other "$d" --name onnxruntime_cuda \
+    --max-images "$N_EVAL" --out "results/parity/ort_cuda_${TAG}.json"
+fi
+"$PY" scripts/render_tables.py
