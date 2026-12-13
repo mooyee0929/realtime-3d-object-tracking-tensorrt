@@ -45,6 +45,7 @@ struct Args {
   double fps = 10.0, score_thr = 0.4, cam_height = 1.65, pitch = 0.0;
   int max_frames = -1, threads = 0;
   bool realtime = false;
+  bool device_pre = false, cuda_graph = false;  // TensorRT fast path (see Detector::infer_image)
 };
 
 struct Frame {
@@ -98,7 +99,7 @@ void usage() {
                "       (--image-list: one path or <archive.zip>::<member> per line, in frame order)\n"
                "       [--calib KITTI_CALIB] [--oxts KITTI_OXTS] [--fps 10] [--out demo.mp4 |\n"
                "       --out-dir DIR] [--label-map coco|kitti] [--motion cv|ctrv] [--realtime]\n"
-               "       [--lift ground|height|fused]\n"
+               "       [--lift ground|height|fused] [--device-preprocess] [--cuda-graph]\n"
                "       [--max-frames N] [--score-thr 0.4] [--cam-height 1.65] [--pitch 0]\n"
                "       [--kitti-out results.txt]  (KITTI tracking format, for TrackEval)\n"
                "       [--dets-out dets.txt --dets-thr 0.1]  (raw detections, for track_dets)\n";
@@ -140,6 +141,8 @@ int main(int argc, char** argv) {
     else if (k == "--max-frames") a.max_frames = std::stoi(next());
     else if (k == "--threads") a.threads = std::stoi(next());
     else if (k == "--realtime") a.realtime = true;
+    else if (k == "--device-preprocess") a.device_pre = true;
+    else if (k == "--cuda-graph") a.cuda_graph = a.device_pre = true;
     else {
       usage();
       return 2;
@@ -160,6 +163,11 @@ int main(int argc, char** argv) {
 
     auto det = make_detector(a.backend, a.model, a.threads);
     std::cerr << "backend " << det->name() << "\n";
+    if (a.device_pre && !det->has_device_preprocess())
+      throw std::runtime_error(det->name() + " has no device preprocessing");
+    DeviceOptions dopt;
+    dopt.cuda_graph = a.cuda_graph;
+    det->set_device_options(dopt);
 
     BoundedQueue<Frame> q_frames(4);
     BoundedQueue<DetFrame> q_dets(4);
@@ -215,8 +223,12 @@ int main(int argc, char** argv) {
           boxes(static_cast<size_t>(det->num_queries()) * 4);
       while (auto f = q_frames.pop()) {
         const auto t0 = Clock::now();
-        preprocess_bilinear_chw(f->img, W, H, in.data());
-        det->infer(in.data(), logits.data(), boxes.data(), nullptr);
+        if (a.device_pre) {
+          det->infer_image(f->img, logits.data(), boxes.data(), nullptr);
+        } else {
+          preprocess_bilinear_chw(f->img, W, H, in.data());
+          det->infer(in.data(), logits.data(), boxes.data(), nullptr);
+        }
         auto b = postprocess_rtdetr(logits.data(), boxes.data(), det->num_queries(),
                                     det->num_classes(), f->img.width, f->img.height, 100,
                                     static_cast<float>(a.dets_out.empty()

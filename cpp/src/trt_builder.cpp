@@ -89,8 +89,14 @@ double build_engine(const EngineBuildOptions& opt) {
   cfg->setMemoryPoolLimit(nvinfer1::MemoryPoolType::kWORKSPACE, opt.workspace_mb << 20);
 
   std::unique_ptr<ImageCalibrator> calib;
-  if (opt.precision == "fp16" || opt.precision == "int8") cfg->setFlag(nvinfer1::BuilderFlag::kFP16);
-  if (opt.precision == "int8") {
+  if (opt.precision == "fp16" || opt.precision == "int8" || opt.precision == "int8-qdq")
+    cfg->setFlag(nvinfer1::BuilderFlag::kFP16);
+  if (opt.precision == "int8-qdq") {
+    // Explicit quantization: the ONNX graph carries QuantizeLinear / DequantizeLinear pairs
+    // (scales from offline calibration), TensorRT fuses them into INT8 kernels; no calibrator.
+    if (!builder->platformHasFastInt8()) std::cerr << "warning: no fast INT8 on this GPU\n";
+    cfg->setFlag(nvinfer1::BuilderFlag::kINT8);
+  } else if (opt.precision == "int8") {
     if (!builder->platformHasFastInt8()) std::cerr << "warning: no fast INT8 on this GPU\n";
     cfg->setFlag(nvinfer1::BuilderFlag::kINT8);
     const auto dims = net->getInput(0)->getDimensions();
@@ -100,7 +106,7 @@ double build_engine(const EngineBuildOptions& opt) {
                                               opt.calib_cache);
     cfg->setInt8Calibrator(calib.get());
   } else if (opt.precision != "fp32" && opt.precision != "fp16") {
-    throw std::runtime_error("precision must be fp32, fp16 or int8");
+    throw std::runtime_error("precision must be fp32, fp16, int8 or int8-qdq");
   }
 
   std::unique_ptr<nvinfer1::IHostMemory> plan(builder->buildSerializedNetwork(*net, *cfg));
