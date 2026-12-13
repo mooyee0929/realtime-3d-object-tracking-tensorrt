@@ -59,23 +59,11 @@ for p in fp32 fp16 int8; do
   parity "tensorrt_${p}" "results/raw/png/trt_${TAG}_${p}" "trt_${TAG}_${p}"
 done
 
-# Python baselines on the same GPU: PyTorch eager FP32/FP16 and ONNX Runtime CUDA EP latency.
-"$PY" scripts/bench_python_gpu.py --onnx engines/rtdetr_r18vd.onnx --gpu-name "$GPU_NAME" \
+# Python baselines on the same GPU: PyTorch eager FP32/FP16 latency; ONNX Runtime CUDA EP
+# (accuracy, parity, latency) from a CUDA 12 venv, see scripts/ort_cuda.sh.
+"$PY" scripts/bench_python_gpu.py --skip-ort --onnx engines/rtdetr_r18vd.onnx --gpu-name "$GPU_NAME" \
   --tag "${TAG}" || echo "python GPU baselines failed (non-fatal)"
-d="results/raw/ort_cuda_${TAG}"
-mkdir -p "$d"
-if "$PY" -m rt3d.run_backend --backend ort-cuda --onnx engines/rtdetr_r18vd.onnx --dump-dir "$d" \
-    --max-images "$N_EVAL"; then
-  "$PY" -m rt3d.coco_eval --dump-dir "$d" --name onnxruntime_cuda --max-images "$N_EVAL" \
-    --out "results/coco/ort_cuda_${TAG}.json"
-  mkdir -p "results/raw/png/ort_cuda_${TAG}"
-  "$PY" -m rt3d.run_backend --backend ort-cuda --onnx engines/rtdetr_r18vd.onnx \
-    --dump-dir "results/raw/png/ort_cuda_${TAG}" "${PNG[@]}"
-  parity onnxruntime_cuda "results/raw/png/ort_cuda_${TAG}" "ort_cuda_${TAG}"
-fi
-# Smoke run of the full C++ pipeline (reader -> TensorRT FP16 -> lifting -> tracking -> encoder).
-# COCO stills are not a video, so this checks plumbing and per-frame latency, not tracking.
-./build-gpu/track run --images data/coco/val2017 --max-frames 60 --backend trt \
-  --model "engines/rtdetr_r18vd_${TAG}_fp16.engine" --out "results/raw/track_smoke_${TAG}.mp4" \
-  --kitti-out "results/raw/track_smoke_${TAG}_kitti.txt" 2>&1 | tail -3 || echo "track smoke run failed"
+bash scripts/ort_cuda.sh || echo "ONNX Runtime CUDA EP failed (non-fatal)"
+
+bash scripts/track_smoke.sh || echo "track smoke run failed"
 "$PY" scripts/render_tables.py

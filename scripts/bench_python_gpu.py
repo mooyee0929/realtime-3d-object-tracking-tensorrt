@@ -41,17 +41,20 @@ def main() -> None:
     p.add_argument("--gpu-name", default="GPU")
     p.add_argument("--warmup", type=int, default=50)
     p.add_argument("--iters", type=int, default=500)
+    p.add_argument("--skip-ort", action="store_true", help="PyTorch only (ORT CUDA: scripts/ort_cuda.sh)")
+    p.add_argument("--skip-torch", action="store_true",
+                   help="ONNX Runtime only (for an environment without torch, e.g. a CUDA 12 ORT venv)")
     a = p.parse_args()
     out = Path("results/latency")
     out.mkdir(parents=True, exist_ok=True)
     x = np.random.default_rng(0).random((1, 3, 640, 640), dtype=np.float32)
 
-    import torch
+    for prec in () if a.skip_torch else ("fp32", "fp16"):
+        import torch
 
-    from rt3d.detector import load_detector
+        from rt3d.detector import load_detector
 
-    torch.backends.cudnn.benchmark = True
-    for prec in ("fp32", "fp16"):
+        torch.backends.cudnn.benchmark = True
         model = load_detector(a.model, device="cuda")
         if prec == "fp16":
             model = model.half()
@@ -71,6 +74,8 @@ def main() -> None:
         del model
         torch.cuda.empty_cache()
 
+    if a.skip_ort:
+        return
     import onnxruntime as ort
 
     if hasattr(ort, "preload_dlls"):
@@ -84,7 +89,8 @@ def main() -> None:
         sess.run(["logits", "boxes"], {"images": x})
         if it >= a.warmup:
             ms.append((time.perf_counter() - t0) * 1e3)
-    write(out / f"ort_cuda_{a.tag}.json", f"{a.gpu_name} / ONNX Runtime CUDA EP FP32", "onnxruntime-cuda",
+    write(out / f"ort_cuda_{a.tag}.json", f"{a.gpu_name} / ONNX Runtime {ort.__version__} CUDA EP FP32",
+          "onnxruntime-cuda",
           ms, -1.0, a.warmup)
 
 
