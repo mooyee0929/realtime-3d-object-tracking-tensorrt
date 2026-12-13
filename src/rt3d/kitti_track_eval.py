@@ -1,0 +1,132 @@
+"""KITTI tracking evaluation (HOTA / CLEAR / Identity via TrackEval, 2-D box benchmark) of the
+C++ tracker on a split of the KITTI tracking training sequences.
+
+    # Oracle detections (ground-truth boxes, optionally degraded): isolates lifting + tracking.
+    python -m rt3d.kitti_track_eval --dets oracle --name oracle --out results/kitti/oracle.json
+    # Detector output cached per sequence by `track run ... --dets-out <dir>/<seq>.txt`.
+    python -m rt3d.kitti_track_eval --dets /scratch/.../dets_trt_fp16 --name trt_fp16 \
+        --out results/kitti/trt_fp16.json
+
+KITTI_ROOT (or --kitti-root) points at the folder with tracking/training (or at tracking/).
+Work files (TrackEval GT folder, tracker outputs) go to --work, which should be outside $HOME.
+
+TrackEval (https://github.com/JonathonLuiten/TrackEval, MIT) still uses np.float / np.int,
+which NumPy >= 1.24 removed; the aliases are restored before importing it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import numpy as np
+
+from rt3d.kitti import (TRACKING_TRAIN_SEQS, TRACKING_VAL_SEQS, kitti_root, sequence_length,
+                        tracking_training_dir)
+
+VARIANTS: dict[str, list[str]] = {
+    "cv": [],
+    "ctrv": ["--motion", "ctrv"],
+    "cv_no_ego_comp": ["--no-ego-comp"],
+    "cv_euclidean_gate": ["--euclidean-gate"],
+    "cv_lift_height_prior": ["--lift", "height"],
+    "cv_lift_fused": ["--lift", "fused"],
+    "cv_min_hits_3": ["--min-hits", "3"],
+}
+
+DEFAULT_WORK = os.environ.get("RT3D_WORK", "/scratch/cse595f26_class_root/cse595f26_class/fsyang/rt3d")
+
+
+def make_gt_folder(training: Path, seqs: list[str], gt: Path, split: str) -> None:
+    (gt / "label_02").mkdir(parents=True, exist_ok=True)
+    rows = []
+    for s in seqs:
+        link = gt / "label_02" / f"{s}.txt"
+        if link.is_symlink() or link.exists():
+            link.unlink()
+        link.symlink_to(training / "label_02" / f"{s}.txt")
+        rows.append(f"{s} empty 000000 {sequence_length(training, s):06d}")
+    (gt / f"evaluate_tracking.seqmap.{split}").write_text("\n".join(rows) + "\n")
+
+
+def run_tracker(track_bin: str, training: Path, seqs: list[str], dets: str, out_dir: Path,
+                flags: list[str]) -> None:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for s in seqs:
+        det_file = training / "label_02" / f"{s}.txt" if dets == "oracle" else Path(dets) / f"{s}.txt"
+        cmd = [track_bin, "--dets", str(det_file), "--calib", str(training / "calib" / f"{s}.txt"),
+               "--oxts", str(training / "oxts" / f"{s}.txt"), "--out", str(out_dir / f"{s}.txt"), *flags]
+        subprocess.run(cmd, check=True, capture_output=True)
+
+
+def trackeval(gt: Path, trackers: Path, names: list[str], split: str) -> dict:
+    for alias, typ in (("float", float), ("int", int), ("bool", bool)):
+        if not hasattr(np, alias):
+            setattr(np, alias, typ)
+    import trackeval as te
+
+    cfg = te.datasets.Kitti2DBox.get_default_dataset_config()
+    cfg.update({"GT_FOLDER": str(gt), "TRACKERS_FOLDER": str(trackers), "TRACKERS_TO_EVAL": names,
+                "SPLIT_TO_EVAL": split, "PRINT_CONFIG": False, "OUTPUT_FOLDER": str(trackers.parent / "trackeval_out")})
+    ecfg = te.Evaluator.get_default_eval_config()
+    ecfg.update({"PRINT_RESULTS": False, "PRINT_CONFIG": False, "TIME_PROGRESS": False,
+                 "OUTPUT_SUMMARY": False, "OUTPUT_DETAILED": False, "PLOT_CURVES": False,
+                 "USE_PARALLEL": False})
+    res, msg = te.Evaluator(ecfg).evaluate(
+        [te.datasets.Kitti2DBox(cfg)],
+        [te.metrics.HOTA(), te.metrics.CLEAR(), te.metrics.Identity()])
+    out = {}
+    for name in names:
+        r = res["Kitti2DBox"][name]["COMBINED_SEQ"]
+        out[name] = {}
+        for cls in ("car", "pedestrian"):
+            h, c, i = r[cls]["HOTA"], r[cls]["CLEAR"], r[cls]["Identity"]
+            out[name][cls] = {"HOTA": float(np.mean(h["HOTA"])), "DetA": float(np.mean(h["DetA"])),
+                              "AssA": float(np.mean(h["AssA"])), "LocA": float(np.mean(h["LocA"])),
+                              "MOTA": float(c["MOTA"]), "MOTP": float(c["MOTP"]),
+                              "IDSW": int(c["IDSW"]), "Frag": int(c["Frag"]), "IDF1": float(i["IDF1"])}
+    return out
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--kitti-root", default=None)
+    p.add_argument("--split", choices=("val", "train", "all"), default="val")
+    p.add_argument("--dets", required=True, help="'oracle' or a directory of <seq>.txt detections")
+    p.add_argument("--name", required=True)
+    p.add_argument("--variants", default=",".join(VARIANTS))
+    p.add_argument("--extra", default="", help="extra track_dets flags for every variant")
+    p.add_argument("--track-bin", default="build/track_dets")
+    p.add_argument("--work", default=DEFAULT_WORK)
+    p.add_argument("--out", required=True)
+    a = p.parse_args()
+
+    training = tracking_training_dir(kitti_root(a.kitti_root))
+    seqs = list({"val": TRACKING_VAL_SEQS, "train": TRACKING_TRAIN_SEQS,
+                 "all": TRACKING_TRAIN_SEQS + TRACKING_VAL_SEQS}[a.split])
+    seqs.sort()
+    work = Path(a.work) / "kitti_track_eval"
+    gt = work / f"gt_{a.split}"
+    make_gt_folder(training, seqs, gt, a.split)
+    trackers = work / "trackers" / a.name
+    variants = a.variants.split(",")
+    extra = a.extra.split() if a.extra else []
+    for v in variants:
+        run_tracker(a.track_bin, training, seqs, a.dets, trackers / v / "data", VARIANTS[v] + extra)
+    metrics = trackeval(gt, trackers, variants, a.split)
+    res = {"name": a.name, "dets": a.dets, "split": a.split, "sequences": seqs, "extra_flags": extra,
+           "benchmark": "KITTI tracking 2D box (TrackEval Kitti2DBox), car + pedestrian",
+           "variants": [{"name": v, "flags": VARIANTS[v], **metrics[v]} for v in variants]}
+    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+    Path(a.out).write_text(json.dumps(res, indent=2) + "\n")
+    for v in variants:
+        c, q = metrics[v]["car"], metrics[v]["pedestrian"]
+        print(f"{a.name}/{v}: car HOTA {c['HOTA']:.3f} MOTA {c['MOTA']:.3f} IDF1 {c['IDF1']:.3f} "
+              f"IDSW {c['IDSW']} | ped HOTA {q['HOTA']:.3f} MOTA {q['MOTA']:.3f}")
+
+
+if __name__ == "__main__":
+    main()

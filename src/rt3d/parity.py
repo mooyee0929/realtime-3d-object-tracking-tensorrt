@@ -4,9 +4,13 @@
         --name trt_fp16 --out results/parity/trt_fp16.json
 
 Reported per image and aggregated:
-  * raw tensors: max / mean |delta| of logits, sigmoid scores and boxes
   * detections (score > threshold): fraction of reference detections that the other backend
-    reproduces with the same class and IoU >= 0.9 (recall) and the converse (precision)
+    reproduces with the same class and IoU >= 0.9 (recall) and the converse (precision);
+    IoU and |score difference| of the matched pairs
+  * raw per-query tensor differences (informative only: query order can change)
+
+Use lossless inputs (PNG, see data/README.md) to measure the backend alone: the C++ runtime
+decodes JPEG with stb_image, Python with PIL, and the two decoders differ by a few grey levels.
 """
 
 from __future__ import annotations
@@ -25,32 +29,41 @@ def sigmoid(x: np.ndarray) -> np.ndarray:
     return 1.0 / (1.0 + np.exp(-x.astype(np.float64)))
 
 
-def match_fraction(a_boxes, a_labels, b_boxes, b_labels, iou_thr: float = 0.9) -> float:
-    """Fraction of detections in a with a same-class detection in b at IoU >= iou_thr."""
-    if len(a_boxes) == 0:
-        return 1.0
-    if len(b_boxes) == 0:
-        return 0.0
-    iou = box_iou(a_boxes, b_boxes)
-    same = a_labels[:, None] == b_labels[None, :]
-    return float(((iou >= iou_thr) & same).any(axis=1).mean())
+def match_detections(ref_boxes, ref_labels, ref_scores, o_boxes, o_labels, o_scores) -> dict:
+    """For every reference detection, the best same-class IoU among the other backend's
+    detections and the score difference to that match."""
+    n = len(ref_boxes)
+    if n == 0:
+        return {"best_iou": np.zeros(0), "score_abs": np.zeros(0)}
+    if len(o_boxes) == 0:
+        return {"best_iou": np.zeros(n), "score_abs": np.full(n, np.nan)}
+    iou = box_iou(ref_boxes, o_boxes) * (ref_labels[:, None] == o_labels[None, :])
+    j = iou.argmax(axis=1)
+    return {"best_iou": iou[np.arange(n), j], "score_abs": np.abs(ref_scores - o_scores[j])}
 
 
 def compare(ref: tuple[np.ndarray, np.ndarray], other: tuple[np.ndarray, np.ndarray],
             score_thr: float = 0.3, size: tuple[int, int] = (640, 640)) -> dict:
+    """Detection-level parity. Raw per-query differences are also reported but are not a
+    parity measure on their own: RT-DETR picks its 300 queries by top-k over encoder scores,
+    so a tiny numeric difference can reorder queries without changing any detection."""
     (rl, rb), (ol, ob) = ref, other
-    d_logit = np.abs(rl - ol)
-    d_score = np.abs(sigmoid(rl) - sigmoid(ol))
-    d_box = np.abs(rb - ob)
     dr = postprocess(rl, rb, *size, score_threshold=score_thr)
     do = postprocess(ol, ob, *size, score_threshold=score_thr)
+    fwd = match_detections(dr.boxes, dr.labels, dr.scores, do.boxes, do.labels, do.scores)
+    bwd = match_detections(do.boxes, do.labels, do.scores, dr.boxes, dr.labels, dr.scores)
+    ok = fwd["best_iou"] >= 0.5
     return {
-        "logit_max_abs": float(d_logit.max()), "logit_mean_abs": float(d_logit.mean()),
-        "score_max_abs": float(d_score.max()),
-        "box_max_abs": float(d_box.max()), "box_mean_abs": float(d_box.mean()),
         "n_ref_dets": int(len(dr.scores)), "n_other_dets": int(len(do.scores)),
-        "det_recall": match_fraction(dr.boxes, dr.labels, do.boxes, do.labels),
-        "det_precision": match_fraction(do.boxes, do.labels, dr.boxes, dr.labels),
+        "det_recall": float((fwd["best_iou"] >= 0.9).mean()) if len(dr.scores) else 1.0,
+        "det_precision": float((bwd["best_iou"] >= 0.9).mean()) if len(do.scores) else 1.0,
+        "matched_iou_mean": float(fwd["best_iou"][ok].mean()) if ok.any() else float("nan"),
+        "matched_iou_min": float(fwd["best_iou"].min()) if len(dr.scores) else 1.0,
+        "matched_score_abs_max": float(fwd["score_abs"][ok].max()) if ok.any() else float("nan"),
+        "matched_score_abs_mean": float(fwd["score_abs"][ok].mean()) if ok.any() else float("nan"),
+        "raw_logit_max_abs": float(np.abs(rl - ol).max()),
+        "raw_box_max_abs": float(np.abs(rb - ob).max()),
+        "same_query_order_top10": bool((np.argsort(-rl.max(1))[:10] == np.argsort(-ol.max(1))[:10]).all()),
     }
 
 
@@ -64,7 +77,9 @@ def compare_dirs(ref_dir: str | Path, other_dir: str | Path, names: list[str],
     agg = {}
     for k in per[0]:
         v = np.array([p[k] for p in per], dtype=np.float64)
-        agg[k] = {"mean": float(v.mean()), "max": float(v.max()), "min": float(v.min())}
+        v = v[~np.isnan(v)]
+        agg[k] = ({"mean": float(v.mean()), "max": float(v.max()), "min": float(v.min())}
+                  if v.size else None)
     return {"images": len(per), "score_threshold": score_thr, "aggregate": agg}
 
 
@@ -102,8 +117,9 @@ def main() -> None:
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(res, indent=2) + "\n")
     agg = res["aggregate"]
-    print(f"{a.name}: box max {agg['box_max_abs']['max']:.2e}, score max "
-          f"{agg['score_max_abs']['max']:.2e}, det recall {agg['det_recall']['mean']:.4f}")
+    print(f"{a.name}: det recall {agg['det_recall']['mean']:.4f}, matched IoU "
+          f"{agg['matched_iou_mean']['mean']:.5f}, matched |dscore| max "
+          f"{agg['matched_score_abs_max']['max']:.2e}")
 
 
 if __name__ == "__main__":

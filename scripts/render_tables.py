@@ -51,9 +51,9 @@ def deployment_rows(coco, parity, lat):
             name, platform,
             f(c["AP"] * 100, "{:.1f}") if c else "–",
             f((c["AP"] - ref_ap) * 100, "{:+.1f}") if c and ref_ap is not None else "–",
-            f(pa["box_max_abs"]["max"], "{:.1e}") if pa else "–",
-            f(pa["score_max_abs"]["max"], "{:.1e}") if pa else "–",
-            f(pa["det_recall"]["mean"] * 100, "{:.1f}") if pa else "–",
+            f(pa["det_recall"]["mean"] * 100, "{:.2f}") if pa else "–",
+            f(pa["matched_iou_mean"]["mean"], "{:.4f}") if pa and pa.get("matched_iou_mean") else "–",
+            f(pa["matched_score_abs_max"]["max"], "{:.1e}") if pa and pa.get("matched_score_abs_max") else "–",
             f"{inf['p50']:.2f} / {inf['p99']:.2f}" if inf else "–",
             f"{e2e['p50']:.2f} / {e2e['p99']:.2f}" if e2e else "–",
             f(mem, "{:.0f}") if mem is not None and mem >= 0 else "–",
@@ -69,13 +69,15 @@ def main() -> None:
     if coco or lat:
         lines += ["## Detector deployment (RT-DETR R18, COCO-pretrained, 640x640, batch 1)", "",
                   f"Accuracy: COCO box AP on the first {n_img} images of val2017 (sorted by id). "
-                  "Parity: against PyTorch FP32 on the same images; *det recall* = share of PyTorch "
-                  "detections (score > 0.3) reproduced with the same class at IoU >= 0.9. "
+                  "Parity: against PyTorch FP32 on lossless PNG copies of the first "
+                  "100 images (identical input pixels for every backend); *det recall* = share of "
+                  "PyTorch detections (score > 0.3) reproduced with the same class at IoU >= 0.9; "
+                  "*matched IoU* / *max abs Δscore* over the matched pairs. "
                   "Latency: *infer* = host tensor in -> host outputs out; *end-to-end* adds the C++ "
                   "preprocessing (decoded image -> tensor) and post-processing. Memory: device memory "
                   "allocated by the engine/runtime (TensorRT: cudaMemGetInfo delta) or peak PyTorch "
                   "allocation.", "",
-                  "| Backend | Platform | AP | ΔAP | box max abs Δ | score max abs Δ | det recall % "
+                  "| Backend | Platform | AP | ΔAP | det recall % | matched IoU | max abs Δscore "
                   "| infer p50 / p99 ms | end-to-end p50 / p99 ms | device MB |",
                   "|---|---|---|---|---|---|---|---|---|---|"]
         lines += deployment_rows(coco, parity, lat)

@@ -13,7 +13,7 @@ def test_renders_from_json(tmp_path):
     (r / "coco/torch_fp32.json").write_text(json.dumps({"images": 500, "coco_bbox": {"AP": 0.40}}))
     (r / "coco/trt_v100_fp16.json").write_text(json.dumps({"images": 500, "coco_bbox": {"AP": 0.395}}))
     agg = {k: {"mean": 0.5, "max": 1e-3, "min": 0.0}
-           for k in ("box_max_abs", "score_max_abs", "det_recall")}
+           for k in ("matched_iou_mean", "matched_score_abs_max", "det_recall")}
     (r / "parity/trt_v100_fp16.json").write_text(json.dumps({"aggregate": agg}))
     st = {"mean": 2.0, "p50": 2.0, "p90": 2.5, "p99": 3.0, "min": 1.0, "max": 4.0}
     (r / "latency/trt_v100_fp16.json").write_text(json.dumps({

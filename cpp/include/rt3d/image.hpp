@@ -17,7 +17,12 @@ struct ImageU8 {
 };
 
 // Loads any format stb_image supports as 3-channel RGB. Throws std::runtime_error on failure.
+// `path` may name a member of a zip archive as "<archive.zip>::<member>" (read with
+// `unzip -p`), so datasets can stay packed on file-count-limited filesystems.
 ImageU8 load_rgb(const std::string& path);
+ImageU8 decode_rgb(const std::vector<uint8_t>& encoded);
+// Raw bytes of a file or of a "<archive.zip>::<member>" entry.
+std::vector<uint8_t> read_bytes(const std::string& path);
 void save_png(const std::string& path, const ImageU8& img);
 
 // Detector preprocessing: bilinear resize (half-pixel centres, edge clamp, no antialiasing,

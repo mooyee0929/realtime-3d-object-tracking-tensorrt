@@ -1,5 +1,6 @@
 #include "rt3d/lifting.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace rt3d {
@@ -112,6 +113,31 @@ LiftedPoint fuse(const LiftedPoint& a, const LiftedPoint& b) {
   const Eigen::Matrix2d Ia = a.cov.inverse(), Ib = b.cov.inverse();
   const Eigen::Matrix2d S = (Ia + Ib).inverse();
   return {S * (Ia * a.ground + Ib * b.ground), S};
+}
+
+std::optional<LiftedPoint> lift_box_with(const PinholeCamera& cam, double x1, double y1, double x2,
+                                         double y2, int cls, double pixel_std,
+                                         const LiftParams& lp, double max_range) {
+  const bool car = cls == 0;
+  const double off = car ? lp.center_offset_car : lp.center_offset_ped;
+  const double H = car ? lp.height_car : lp.height_ped;
+  const double Hs = car ? lp.height_car_std : lp.height_ped_std;
+  const double px = std::max(pixel_std, 0.5);  // never claim a perfect box
+  auto ground = [&] { return lift_box(cam, x1, y1, x2, y2, px, off, max_range); };
+  auto height = [&] {
+    return lift_box_height_prior(cam, x1, y1, x2, y2, H, Hs, px, off, max_range);
+  };
+  switch (lp.method) {
+    case LiftMethod::GroundPlane: return ground();
+    case LiftMethod::HeightPrior: return height();
+    case LiftMethod::Fused: {
+      const auto g = ground();
+      const auto h = height();
+      if (g && h) return fuse(*g, *h);
+      return g ? g : h;
+    }
+  }
+  return std::nullopt;
 }
 
 }  // namespace rt3d

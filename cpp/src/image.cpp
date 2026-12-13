@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <stdexcept>
 
 #define STB_IMAGE_IMPLEMENTATION
@@ -19,7 +20,48 @@
 
 namespace rt3d {
 
+std::vector<uint8_t> read_bytes(const std::string& path) {
+  std::vector<uint8_t> buf;
+  const auto sep = path.find("::");
+  FILE* f = nullptr;
+  bool is_pipe = false;
+  if (sep == std::string::npos) {
+    f = std::fopen(path.c_str(), "rb");
+  } else {
+    // Single quotes keep the shell from expanding anything in the archive or member name.
+    auto quote = [](const std::string& x) {
+      std::string q = "'";
+      for (char c : x) q += c == '\'' ? std::string("'\\''") : std::string(1, c);
+      return q + "'";
+    };
+    const std::string cmd = "unzip -p " + quote(path.substr(0, sep)) + " " + quote(path.substr(sep + 2));
+    f = popen(cmd.c_str(), "r");
+    is_pipe = true;
+  }
+  if (!f) throw std::runtime_error("cannot open " + path);
+  uint8_t chunk[1 << 16];
+  size_t n;
+  while ((n = std::fread(chunk, 1, sizeof(chunk), f)) > 0) buf.insert(buf.end(), chunk, chunk + n);
+  const int rc = is_pipe ? pclose(f) : std::fclose(f);
+  if (rc != 0 || buf.empty()) throw std::runtime_error("cannot read " + path);
+  return buf;
+}
+
+ImageU8 decode_rgb(const std::vector<uint8_t>& enc) {
+  int w = 0, h = 0, c = 0;
+  unsigned char* p = stbi_load_from_memory(enc.data(), static_cast<int>(enc.size()), &w, &h, &c, 3);
+  if (!p) throw std::runtime_error("cannot decode image");
+  ImageU8 img;
+  img.width = w;
+  img.height = h;
+  img.channels = 3;
+  img.data.assign(p, p + static_cast<size_t>(w) * h * 3);
+  stbi_image_free(p);
+  return img;
+}
+
 ImageU8 load_rgb(const std::string& path) {
+  if (path.find("::") != std::string::npos) return decode_rgb(read_bytes(path));
   int w = 0, h = 0, c = 0;
   unsigned char* p = stbi_load(path.c_str(), &w, &h, &c, 3);
   if (!p) throw std::runtime_error("cannot read image: " + path);

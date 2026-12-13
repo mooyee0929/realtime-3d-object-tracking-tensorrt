@@ -24,10 +24,15 @@ for b in torch torch-hfpre; do
   "$PY" -m rt3d.coco_eval --dump-dir "$d" --name "pytorch_${b}_fp32" --max-images "$N_EVAL" \
     --out "results/coco/${b//-/_}_fp32.json"
 done
-if [ -d results/raw/ort_cpu_cpp ]; then
-  "$PY" -m rt3d.parity --ref results/raw/torch_fp32 --other results/raw/ort_cpu_cpp \
-    --name onnxruntime_cpu_cpp --max-images "$N_EVAL" --out results/parity/ort_cpu_cpp.json
-fi
+# Parity runs on lossless PNG copies (identical pixels for Python and C++ decoders).
+PNG=(--list data/coco/parity_files.txt --image-dir data/coco/val2017_png)
+mkdir -p results/raw/png/torch_fp32
+"$PY" -m rt3d.run_backend --backend torch --dump-dir results/raw/png/torch_fp32 "${PNG[@]}"
+parity() {  # parity <name> <dump dir> <out stem>
+  "$PY" -m rt3d.parity --ref results/raw/png/torch_fp32 --other "$2" --name "$1" "${PNG[@]}" \
+    --out "results/parity/$3.json"
+}
+[ -d results/raw/png/ort_cpu_cpp ] && parity onnxruntime_cpu_cpp results/raw/png/ort_cpu_cpp ort_cpu_cpp
 
 cmake -S . -B build-gpu -DCMAKE_BUILD_TYPE=Release -DRT3D_WITH_TRT=ON -DRT3D_WITH_ORT=ON \
   -DORT_LIB="$ORT_LIB" -DRT3D_BUILD_TESTS=OFF >/dev/null
@@ -48,8 +53,10 @@ for p in fp32 fp16 int8; do
     --label "${GPU_NAME} / TensorRT 8.6 ${p^^}" --json "results/latency/trt_${TAG}_${p}.json"
   "$PY" -m rt3d.coco_eval --dump-dir "$d" --name "tensorrt_${p}" --max-images "$N_EVAL" \
     --out "results/coco/trt_${TAG}_${p}.json"
-  "$PY" -m rt3d.parity --ref results/raw/torch_fp32 --other "$d" --name "tensorrt_${p}" \
-    --max-images "$N_EVAL" --out "results/parity/trt_${TAG}_${p}.json"
+  mkdir -p "results/raw/png/trt_${TAG}_${p}"
+  ./build-gpu/bench_detector --backend trt --model "$eng" "${PNG[@]}" \
+    --dump-dir "results/raw/png/trt_${TAG}_${p}" --iters 0
+  parity "tensorrt_${p}" "results/raw/png/trt_${TAG}_${p}" "trt_${TAG}_${p}"
 done
 
 # Python baselines on the same GPU: PyTorch eager FP32/FP16 and ONNX Runtime CUDA EP latency.
@@ -61,8 +68,10 @@ if "$PY" -m rt3d.run_backend --backend ort-cuda --onnx engines/rtdetr_r18vd.onnx
     --max-images "$N_EVAL"; then
   "$PY" -m rt3d.coco_eval --dump-dir "$d" --name onnxruntime_cuda --max-images "$N_EVAL" \
     --out "results/coco/ort_cuda_${TAG}.json"
-  "$PY" -m rt3d.parity --ref results/raw/torch_fp32 --other "$d" --name onnxruntime_cuda \
-    --max-images "$N_EVAL" --out "results/parity/ort_cuda_${TAG}.json"
+  mkdir -p "results/raw/png/ort_cuda_${TAG}"
+  "$PY" -m rt3d.run_backend --backend ort-cuda --onnx engines/rtdetr_r18vd.onnx \
+    --dump-dir "results/raw/png/ort_cuda_${TAG}" "${PNG[@]}"
+  parity onnxruntime_cuda "results/raw/png/ort_cuda_${TAG}" "ort_cuda_${TAG}"
 fi
 # Smoke run of the full C++ pipeline (reader -> TensorRT FP16 -> lifting -> tracking -> encoder).
 # COCO stills are not a video, so this checks plumbing and per-frame latency, not tracking.

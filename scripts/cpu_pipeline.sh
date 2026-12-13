@@ -25,7 +25,12 @@ mkdir -p results/raw/ort_cpu_cpp
   --json results/latency/ort_cpu_cpp.json
 "$PY" -m rt3d.coco_eval --dump-dir results/raw/ort_cpu_cpp --name onnxruntime_cpu_cpp \
   --max-images "$N_EVAL" --out results/coco/ort_cpu_cpp.json
-# Parity against PyTorch runs in gpu_pipeline.sh, which produces the PyTorch reference dumps.
+# Parity inputs: lossless PNG copies, so every backend sees identical pixels (the parity itself
+# is computed in gpu_pipeline.sh, which produces the PyTorch reference).
+mkdir -p results/raw/png/ort_cpu_cpp
+./build-cpu/bench_detector --backend onnx --model engines/rtdetr_r18vd.onnx \
+  --list data/coco/parity_files.txt --image-dir data/coco/val2017_png \
+  --dump-dir results/raw/png/ort_cpu_cpp --threads "$THREADS" --iters 0
 
 ./build-cpu/sim_eval --seeds 5 --frames 300 --out results/tracking_sim.json
 "$PY" scripts/render_tables.py

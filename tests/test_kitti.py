@@ -1,7 +1,10 @@
+from pathlib import Path
+
 import numpy as np
 import pytest
 
-from rt3d.kitti import (KittiDetection, kitti_root, oxts_to_poses, parse_calib,
+from rt3d.kitti import (TRACKING_TRAIN_SEQS, TRACKING_VAL_SEQS, KittiDetection,
+                        KittiTrackingDetection, kitti_root, tracking_training_dir, oxts_to_poses, parse_calib,
                         parse_object_labels, parse_tracking_labels, split_ids,
                         write_synthetic_sample)
 
@@ -65,3 +68,38 @@ def test_root_from_env(sample, monkeypatch):
     monkeypatch.delenv("KITTI_ROOT")
     with pytest.raises(SystemExit):
         kitti_root()
+
+
+def test_tracking_split_is_the_ab3dmot_split():
+    assert len(TRACKING_VAL_SEQS) == 11 and len(TRACKING_TRAIN_SEQS) == 10
+    assert set(TRACKING_VAL_SEQS).isdisjoint(TRACKING_TRAIN_SEQS)
+
+
+def test_tracking_root_resolution(sample):
+    assert tracking_training_dir(sample) == sample / "tracking/training"
+    assert tracking_training_dir(sample / "tracking") == sample / "tracking/training"
+
+
+def test_tracking_frames_as_detection_dataset(sample):
+    ds = KittiTrackingDetection(sample, ["0000", "0001"], stride=2)
+    assert len(ds) == 2 * 3  # 5 frames per sequence, every 2nd
+    img, t = ds[0]
+    assert img.shape == (375, 1242, 3)
+    assert t["class_labels"].tolist() == [0, 1, 2]
+    assert Path(ds.image_path(3)).parent.name == "0001"
+
+
+def test_tracking_frames_from_zip(sample, tmp_path):
+    import zipfile
+
+    zpath = tmp_path / "data_tracking_image_2.zip"
+    with zipfile.ZipFile(zpath, "w") as z:
+        for seq in ("0000", "0001"):
+            for f in sorted((sample / "tracking/training/image_02" / seq).glob("*.png")):
+                z.write(f, f"training/image_02/{seq}/{f.name}")
+    ds_zip = KittiTrackingDetection(sample, ["0001"], image_zip=zpath)
+    ds_dir = KittiTrackingDetection(sample, ["0001"], image_zip="")
+    assert "::training/image_02/0001/000000.png" in ds_zip.image_path(0)
+    a, ta = ds_zip[2]
+    b, tb = ds_dir[2]
+    assert (a == b).all() and (ta["boxes"] == tb["boxes"]).all()

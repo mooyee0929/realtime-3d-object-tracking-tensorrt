@@ -19,13 +19,15 @@ from rt3d.preprocess import INPUT_SIZE
 
 
 def export(model_dir: str | Path, out: str | Path, opset: int = 17,
-           num_labels: int | None = None, weights: str | Path | None = None) -> Path:
+           num_labels: int | None = None, weights: str | Path | None = None,
+           input_size: tuple[int, int] = (INPUT_SIZE, INPUT_SIZE)) -> Path:
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     model = load_detector(model_dir, num_labels=num_labels)
     if weights is not None:
-        model.load_state_dict(torch.load(weights, map_location="cpu"))
-    dummy = torch.rand(1, 3, INPUT_SIZE, INPUT_SIZE)
+        model.load_state_dict(torch.load(weights, map_location="cpu", weights_only=True))
+    w, h = input_size
+    dummy = torch.rand(1, 3, h, w)
     with torch.no_grad():
         torch.onnx.export(model, (dummy,), str(out), input_names=["images"],
                           output_names=["logits", "boxes"], opset_version=opset,
@@ -42,8 +44,10 @@ def main() -> None:
     p.add_argument("--num-labels", type=int, default=None)
     p.add_argument("--out", default="engines/rtdetr_r18vd.onnx")
     p.add_argument("--opset", type=int, default=17)
+    p.add_argument("--input-size", type=int, nargs=2, default=(INPUT_SIZE, INPUT_SIZE),
+                   metavar=("W", "H"))
     a = p.parse_args()
-    path = export(a.model, a.out, a.opset, a.num_labels, a.weights)
+    path = export(a.model, a.out, a.opset, a.num_labels, a.weights, tuple(a.input_size))
     print(f"wrote {path} ({path.stat().st_size / 2**20:.1f} MiB)")
 
 

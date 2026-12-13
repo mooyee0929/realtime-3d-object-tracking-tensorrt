@@ -84,3 +84,45 @@ std::string format_kitti_track_row(const KittiTrackRow& r, const PinholeCamera& 
 }
 
 }  // namespace rt3d
+
+namespace rt3d {
+
+int kitti_class(const std::string& t) {
+  if (t == "Car") return 0;
+  if (t == "Pedestrian") return 1;
+  if (t == "Cyclist") return 2;
+  return -1;
+}
+
+std::vector<KittiBox> read_kitti_boxes(const std::string& path) {
+  std::ifstream f(path);
+  if (!f) throw std::runtime_error("cannot open " + path);
+  std::vector<KittiBox> out;
+  std::string line;
+  while (std::getline(f, line)) {
+    std::istringstream ss(line);
+    KittiBox b{};
+    double trunc, alpha;
+    if (!(ss >> b.frame >> b.track_id >> b.type >> trunc >> b.occluded >> alpha >> b.x1 >> b.y1 >>
+          b.x2 >> b.y2))
+      continue;
+    double skip;
+    for (int k = 0; k < 7; ++k) ss >> skip;  // h w l x y z ry
+    if (!(ss >> b.score)) b.score = 1.0f;
+    b.cls = kitti_class(b.type);
+    out.push_back(b);
+  }
+  return out;
+}
+
+std::string format_kitti_detection(int frame, int cls, float x1, float y1, float x2, float y2,
+                                   float score) {
+  static const char* kNames[] = {"Car", "Pedestrian", "Cyclist"};
+  char buf[200];
+  std::snprintf(buf, sizeof(buf),
+                "%d -1 %s -1 -1 -10 %.2f %.2f %.2f %.2f -1 -1 -1 -1000 -1000 -1000 -10 %.4f", frame,
+                kNames[(cls >= 0 && cls < 3) ? cls : 0], x1, y1, x2, y2, score);
+  return buf;
+}
+
+}  // namespace rt3d

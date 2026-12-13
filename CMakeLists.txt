@@ -43,6 +43,8 @@ target_compile_options(rt3d_core PRIVATE -Wall -Wextra)
 
 add_executable(sim_eval cpp/apps/sim_eval.cpp)
 target_link_libraries(sim_eval PRIVATE rt3d_core)
+add_executable(track_dets cpp/apps/track_dets.cpp)
+target_link_libraries(track_dets PRIVATE rt3d_core)
 
 # Detector backends. rt3d_detect always exists (the factory reports missing backends at run
 # time); TensorRT and ONNX Runtime sources are added when enabled.

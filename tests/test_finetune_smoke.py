@@ -17,7 +17,8 @@ def test_two_steps_and_export(tmp_path, model_dir, monkeypatch):
     out = tmp_path / "run"
     last = finetune.main(["--model", str(model_dir), "--out", str(out), "--steps", "2",
                           "--batch", "2", "--input-size", "320", "96", "--eval-every", "2",
-                          "--val-fraction", "0.34"])
+                          "--dataset", "tracking", "--train-seqs", "0000", "--val-seqs", "0001",
+                          "--val-stride", "2", "--workers", "0", "--image-zip", ""])
     assert last["step"] == 2 and last["loss"] > 0
     assert 0.0 <= last["val_AP"] <= 1.0
     assert (out / "best.pt").exists() and (out / "last.pt").exists()
@@ -30,3 +31,15 @@ def test_two_steps_and_export(tmp_path, model_dir, monkeypatch):
 
     m = onnx.load(str(onnx_path))
     assert [d.dim_value for d in m.graph.output[0].type.tensor_type.shape.dim] == [1, 300, 3]
+
+
+def test_object_dataset_two_steps(tmp_path, model_dir, monkeypatch):
+    from rt3d import finetune
+    from rt3d.kitti import write_synthetic_sample
+
+    root = write_synthetic_sample(tmp_path / "kitti", n_images=6)
+    monkeypatch.setenv("KITTI_ROOT", str(root))
+    last = finetune.main(["--model", str(model_dir), "--out", str(tmp_path / "run"), "--steps", "2",
+                          "--batch", "2", "--input-size", "320", "96", "--eval-every", "2",
+                          "--dataset", "object", "--val-fraction", "0.34", "--workers", "1"])
+    assert last["step"] == 2

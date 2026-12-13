@@ -4,6 +4,9 @@ The dataset itself must be downloaded by the user after registering at
 https://www.cvlibs.net/datasets/kitti/ (see data/README.md). Its location is configurable:
 every entry point takes --kitti-root and falls back to the KITTI_ROOT environment variable.
 
+Tracking images may stay inside data_tracking_image_2.zip: set KITTI_IMAGE_ZIP (or pass
+image_zip) and frames are read as "<zip>::training/image_02/<seq>/<frame>.png".
+
 Expected layout under KITTI_ROOT:
     object/training/{image_2,label_2,calib}/000000.{png,txt}
     tracking/training/{image_02/0000/000000.png, label_02/0000.txt, calib/0000.txt, oxts/0000.txt}
@@ -21,6 +24,13 @@ import numpy as np
 from rt3d.labels import KITTI_CLASSES
 
 
+# Sequence split of the KITTI tracking training set used by AB3DMOT and later work
+# (Weng et al. 2020): 11 validation sequences, 10 training sequences.
+TRACKING_VAL_SEQS = ("0001", "0006", "0008", "0010", "0012", "0013", "0014", "0015", "0016",
+                     "0018", "0019")
+TRACKING_TRAIN_SEQS = tuple(f"{i:04d}" for i in range(21) if f"{i:04d}" not in TRACKING_VAL_SEQS)
+
+
 def kitti_root(arg: str | None = None) -> Path:
     root = arg or os.environ.get("KITTI_ROOT")
     if not root:
@@ -29,6 +39,22 @@ def kitti_root(arg: str | None = None) -> Path:
     if not p.is_dir():
         raise SystemExit(f"KITTI root {p} does not exist")
     return p
+
+
+def tracking_training_dir(root: str | Path) -> Path:
+    """Accepts KITTI_ROOT pointing at the folder that contains `tracking/` or at `tracking/`
+    itself; returns .../tracking/training."""
+    root = Path(root)
+    for cand in (root / "training", root / "tracking" / "training"):
+        if (cand / "label_02").is_dir():
+            return cand
+    raise SystemExit(f"no tracking/training/label_02 under {root}")
+
+
+def sequence_length(training_dir: Path, seq: str) -> int:
+    """Frames in a sequence: one OXTS line per frame (works before images are extracted)."""
+    return sum(1 for line in (training_dir / "oxts" / f"{seq}.txt").read_text().splitlines()
+               if line.strip())
 
 
 @dataclass
@@ -143,6 +169,55 @@ class KittiDetection:
         return img, {"class_labels": labels, "boxes": boxes}
 
 
+class KittiTrackingDetection:
+    """Frames of KITTI tracking sequences as a detection dataset (Car / Pedestrian / Cyclist),
+    for fine-tuning when only the tracking benchmark is available. Same item format as
+    KittiDetection. `stride` subsamples frames (consecutive frames are nearly identical)."""
+
+    def __init__(self, root: str | Path, seqs: tuple[str, ...] | list[str], stride: int = 1,
+                 image_zip: str | Path | None = None):
+        self.base = tracking_training_dir(root)
+        self.image_zip = image_zip if image_zip is not None else os.environ.get("KITTI_IMAGE_ZIP")
+        self.items: list[tuple[str, int]] = []
+        self.labels: dict[str, dict[int, list[KittiObject]]] = {}
+        for seq in seqs:
+            per_frame: dict[int, list[KittiObject]] = {}
+            for o in parse_tracking_labels(self.base / "label_02" / f"{seq}.txt"):
+                if o.type in KITTI_CLASSES:
+                    per_frame.setdefault(o.frame, []).append(o)
+            self.labels[seq] = per_frame
+            n = sequence_length(self.base, seq)
+            self.items += [(seq, f) for f in range(0, n, stride)]
+
+    def __len__(self) -> int:
+        return len(self.items)
+
+    def image_path(self, i: int) -> str:
+        """A file path, or "<zip>::training/image_02/<seq>/<frame>.png" when the images are
+        read from data_tracking_image_2.zip (KITTI_IMAGE_ZIP) instead of being extracted."""
+        seq, f = self.items[i]
+        if self.image_zip:
+            return f"{self.image_zip}::training/image_02/{seq}/{f:06d}.png"
+        return str(self.base / "image_02" / seq / f"{f:06d}.png")
+
+    def annotations(self, i: int) -> list[KittiObject]:
+        seq, f = self.items[i]
+        return self.labels[seq].get(f, [])
+
+    def __getitem__(self, i: int):
+        from rt3d.preprocess import load_rgb
+
+        img = load_rgb(self.image_path(i))
+        h, w = img.shape[:2]
+        objs = self.annotations(i)
+        labels = np.array([KITTI_CLASSES.index(o.type) for o in objs], dtype=np.int64)
+        boxes = np.zeros((len(objs), 4), dtype=np.float32)
+        for k, o in enumerate(objs):
+            x1, y1, x2, y2 = o.bbox
+            boxes[k] = [(x1 + x2) / 2 / w, (y1 + y2) / 2 / h, (x2 - x1) / w, (y2 - y1) / h]
+        return img, {"class_labels": labels, "boxes": boxes}
+
+
 def split_ids(root: str | Path, val_fraction: float = 0.1, seed: int = 0) -> tuple[list[str], list[str]]:
     """Random train/val split of the object training set (reproducible)."""
     ids = sorted(p.stem for p in (Path(root) / "object/training/image_2").glob("*.png"))
@@ -188,8 +263,16 @@ def write_synthetic_sample(root: str | Path, n_images: int = 4, seed: int = 0) -
         (obj / "label_2" / f"{i:06d}.txt").write_text("\n".join(lines) + "\n")
         (obj / "calib" / f"{i:06d}.txt").write_text(p2 + "\n")
     (trk / "label_02").mkdir(exist_ok=True)
-    (trk / "label_02/0000.txt").write_text("\n".join(track_lines) + "\n")
-    (trk / "calib/0000.txt").write_text(p2 + "\n")
     oxts = [f"{49.0 + 1e-5 * i} 8.4 110 0 0 1.5707963 " + " ".join(["0"] * 24) for i in range(n_images)]
-    (trk / "oxts/0000.txt").write_text("\n".join(oxts) + "\n")
+    # Sequence 0000 and a copy as 0001, so sequence splits can be tested.
+    for seq in ("0000", "0001"):
+        (trk / "label_02" / f"{seq}.txt").write_text("\n".join(track_lines) + "\n")
+        (trk / "calib" / f"{seq}.txt").write_text(p2 + "\n")
+        (trk / "oxts" / f"{seq}.txt").write_text("\n".join(oxts) + "\n")
+        (trk / "image_02" / seq).mkdir(parents=True, exist_ok=True)
+        for i in range(n_images):
+            src = trk / "image_02/0000" / f"{i:06d}.png"
+            dst = trk / "image_02" / seq / f"{i:06d}.png"
+            if not dst.exists():
+                dst.write_bytes(src.read_bytes())
     return root

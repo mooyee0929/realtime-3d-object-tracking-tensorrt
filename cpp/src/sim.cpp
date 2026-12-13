@@ -221,26 +221,8 @@ void finish(std::vector<RangeBucketError>& b) {
 std::optional<LiftedPoint> lift_detection(const PinholeCamera& cam, const SimBox& b,
                                           double pixel_std, const LiftParams& lp,
                                           double max_range) {
-  const bool car = b.cls == kCar;
-  const double off = car ? lp.center_offset_car : lp.center_offset_ped;
-  const double H = car ? lp.height_car : lp.height_ped;
-  const double Hs = car ? lp.height_car_std : lp.height_ped_std;
-  const double px = std::max(pixel_std, 0.5);  // never claim a perfect box
-  auto ground = [&] { return lift_box(cam, b.x1, b.y1, b.x2, b.y2, px, off, max_range); };
-  auto height = [&] {
-    return lift_box_height_prior(cam, b.x1, b.y1, b.x2, b.y2, H, Hs, px, off, max_range);
-  };
-  switch (lp.method) {
-    case LiftMethod::GroundPlane: return ground();
-    case LiftMethod::HeightPrior: return height();
-    case LiftMethod::Fused: {
-      const auto g = ground();
-      const auto h = height();
-      if (g && h) return fuse(*g, *h);
-      return g ? g : h;
-    }
-  }
-  return std::nullopt;
+  return lift_box_with(cam, b.x1, b.y1, b.x2, b.y2, b.cls == kCar ? 0 : 1, pixel_std, lp,
+                       max_range);
 }
 
 SimEvalResult evaluate_tracking(const std::vector<SimFrame>& frames, const SimConfig& cfg,

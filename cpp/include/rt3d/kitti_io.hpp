@@ -34,3 +34,20 @@ struct KittiTrackRow {
 std::string format_kitti_track_row(const KittiTrackRow& r, const PinholeCamera& cam);
 
 }  // namespace rt3d
+
+namespace rt3d {
+
+// A 2-D box read from a KITTI tracking-format file (ground-truth label_02 or detections).
+struct KittiBox {
+  int frame, track_id, cls;  // cls: 0 Car, 1 Pedestrian, 2 Cyclist, -1 other types
+  std::string type;
+  int occluded;
+  float x1, y1, x2, y2, score;  // score = 1 for ground truth
+};
+int kitti_class(const std::string& type);
+std::vector<KittiBox> read_kitti_boxes(const std::string& path);
+// Detection line: frame -1 type -1 -1 -10 x1 y1 x2 y2 -1 -1 -1 -1000 -1000 -1000 -10 score.
+std::string format_kitti_detection(int frame, int cls, float x1, float y1, float x2, float y2,
+                                   float score);
+
+}  // namespace rt3d

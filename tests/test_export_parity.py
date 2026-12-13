@@ -29,9 +29,9 @@ def test_onnx_runtime_matches_pytorch(exported, model_dir, coco_images):
             lg, bx = model(torch.from_numpy(x))
         olg, obx = sess.run(["logits", "boxes"], {"images": x})
         r = compare((lg[0].numpy(), bx[0].numpy()), (olg[0], obx[0]))
-        assert r["box_max_abs"] < 1e-3, r
-        assert r["score_max_abs"] < 1e-3, r
         assert r["det_recall"] == 1.0 and r["det_precision"] == 1.0, r
+        assert r["matched_iou_mean"] > 0.999, r
+        assert r["matched_score_abs_max"] < 1e-3, r
         assert r["n_ref_dets"] > 0
 
 

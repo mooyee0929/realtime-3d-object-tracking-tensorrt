@@ -1,0 +1,136 @@
+// Offline tracking from a KITTI-format box file (detector output cached by `track --dets-out`,
+// or ground-truth labels as oracle detections). No images or network needed, so tracker
+// variants can be compared quickly on real KITTI geometry and ego motion.
+//
+//   track_dets --dets dets/0001.txt --calib calib/0001.txt --oxts oxts/0001.txt \
+//       --out results/0001.txt [--motion cv|ctrv] [--no-ego-comp] [--euclidean-gate]
+//       [--lift ground|height|fused] [--min-hits 2] [--score-thr 0.4] [--pixel-std 2]
+//       [--oracle-noise PX] [--oracle-drop P] [--seed S]
+//
+// Output: KITTI tracking rows (TrackEval Kitti2DBox format) for confirmed tracks that were
+// updated by a detection in that frame, using that detection's 2-D box.
+#include <algorithm>
+#include <chrono>
+#include <cstring>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <random>
+#include <string>
+#include <vector>
+
+#include "rt3d/kitti_io.hpp"
+#include "rt3d/lifting.hpp"
+#include "rt3d/tracker.hpp"
+
+using namespace rt3d;
+
+int main(int argc, char** argv) {
+  std::string dets_path, calib, oxts, out;
+  std::string motion = "cv", lift = "ground";
+  bool ego_comp = true, euclid = false;
+  int min_hits = -1, max_misses = -1;
+  double score_thr = 0.4, pixel_std = 2.0, oracle_noise = 0.0, oracle_drop = 0.0;
+  double cam_height = 1.65, gate = -1;
+  unsigned seed = 0;
+  for (int i = 1; i < argc; ++i) {
+    auto next = [&]() -> std::string {
+      if (i + 1 >= argc) throw std::runtime_error(std::string("missing value for ") + argv[i]);
+      return argv[++i];
+    };
+    const std::string k = argv[i];
+    if (k == "--dets") dets_path = next();
+    else if (k == "--calib") calib = next();
+    else if (k == "--oxts") oxts = next();
+    else if (k == "--out") out = next();
+    else if (k == "--motion") motion = next();
+    else if (k == "--lift") lift = next();
+    else if (k == "--no-ego-comp") ego_comp = false;
+    else if (k == "--euclidean-gate") euclid = true;
+    else if (k == "--min-hits") min_hits = std::stoi(next());
+    else if (k == "--max-misses") max_misses = std::stoi(next());
+    else if (k == "--gate-chi2") gate = std::stod(next());
+    else if (k == "--score-thr") score_thr = std::stod(next());
+    else if (k == "--pixel-std") pixel_std = std::stod(next());
+    else if (k == "--cam-height") cam_height = std::stod(next());
+    else if (k == "--oracle-noise") oracle_noise = std::stod(next());
+    else if (k == "--oracle-drop") oracle_drop = std::stod(next());
+    else if (k == "--seed") seed = static_cast<unsigned>(std::stoul(next()));
+    else {
+      std::cerr << "unknown argument " << k << "\n";
+      return 2;
+    }
+  }
+  if (dets_path.empty() || calib.empty() || out.empty()) {
+    std::cerr << "usage: track_dets --dets F --calib F [--oxts F] --out F [options]\n";
+    return 2;
+  }
+  try {
+    PinholeCamera cam = read_kitti_calib(calib);
+    cam.height_above_ground = cam_height;
+    const std::vector<Pose2> poses = oxts.empty() ? std::vector<Pose2>{} : read_oxts_poses(oxts);
+    const auto boxes = read_kitti_boxes(dets_path);
+    int n_frames = static_cast<int>(poses.size());
+    std::map<int, std::vector<KittiBox>> by_frame;
+    for (const auto& b : boxes) {
+      by_frame[b.frame].push_back(b);
+      n_frames = std::max(n_frames, b.frame + 1);
+    }
+
+    TrackerParams tp;
+    tp.model = motion == "ctrv" ? MotionModel::CTRV : MotionModel::ConstantVelocity;
+    tp.ego_compensation = ego_comp;
+    tp.mahalanobis_gating = !euclid;
+    if (min_hits > 0) tp.min_hits = min_hits;
+    if (max_misses >= 0) tp.max_misses = max_misses;
+    if (gate > 0) tp.gate_chi2 = gate;
+    LiftParams lp;
+    lp.method = lift == "height" ? LiftMethod::HeightPrior
+                : lift == "fused" ? LiftMethod::Fused
+                                  : LiftMethod::GroundPlane;
+    MultiObjectTracker tracker(tp);
+    std::mt19937 rng(seed);
+    std::normal_distribution<double> noise(0.0, oracle_noise > 0 ? oracle_noise : 1.0);
+    std::bernoulli_distribution drop(oracle_drop);
+
+    std::ofstream f(out);
+    double step_us = 0;
+    for (int fr = 0; fr < n_frames; ++fr) {
+      std::vector<Detection> dets;
+      std::vector<KittiBox> used;
+      for (KittiBox b : by_frame[fr]) {
+        if (b.cls < 0 || b.score < score_thr) continue;
+        if (oracle_drop > 0 && drop(rng)) continue;
+        if (oracle_noise > 0) {
+          b.x1 += static_cast<float>(noise(rng));
+          b.y1 += static_cast<float>(noise(rng));
+          b.x2 += static_cast<float>(noise(rng));
+          b.y2 += static_cast<float>(noise(rng));
+        }
+        const auto l = lift_box_with(cam, b.x1, b.y1, b.x2, b.y2, b.cls, pixel_std, lp);
+        if (!l) continue;  // above the horizon or beyond range
+        dets.push_back({l->ground, l->cov, b.cls, b.score});
+        used.push_back(b);
+      }
+      // Without OXTS the ego is assumed static (identity pose).
+      const Pose2 pose = fr < static_cast<int>(poses.size()) ? poses[fr] : Pose2{};
+      const auto t0 = std::chrono::steady_clock::now();
+      const auto tracks = tracker.step(dets, 0.1, pose);
+      step_us += std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0)
+                     .count();
+      for (const auto& t : tracks) {
+        if (t.det_index < 0) continue;
+        const KittiBox& b = used[t.det_index];
+        const Eigen::Vector2d ego = ego_comp ? pose.apply_inverse(t.pos) : t.pos;
+        f << format_kitti_track_row({fr, t.id, t.cls, b.x1, b.y1, b.x2, b.y2, b.score, ego}, cam)
+          << "\n";
+      }
+    }
+    std::cerr << "frames " << n_frames << ", mean tracker step " << step_us / std::max(1, n_frames)
+              << " us\n";
+  } catch (const std::exception& e) {
+    std::cerr << "error: " << e.what() << "\n";
+    return 1;
+  }
+  return 0;
+}

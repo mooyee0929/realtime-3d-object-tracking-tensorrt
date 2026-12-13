@@ -53,17 +53,7 @@ struct SimFrame {
 
 std::vector<SimFrame> simulate_sequence(const SimConfig& cfg);
 
-enum class LiftMethod { GroundPlane, HeightPrior, Fused };
-
-struct LiftParams {
-  LiftMethod method = LiftMethod::GroundPlane;
-  double center_offset_car = 1.5;  // [m] near face -> centre, pushed along the viewing ray
-  double center_offset_ped = 0.3;
-  double height_car = 1.5, height_car_std = 0.08;  // class height priors [m]
-  double height_ped = 1.72, height_ped_std = 0.08;
-};
-
-// Lifts one box with the configured method; nullopt if it cannot be lifted.
+// Lifts one simulated box with the configured method; nullopt if it cannot be lifted.
 std::optional<LiftedPoint> lift_detection(const PinholeCamera& cam, const SimBox& b,
                                           double pixel_std, const LiftParams& lp,
                                           double max_range);

@@ -1,7 +1,10 @@
-"""Fine-tune RT-DETR on KITTI object detection (Car / Pedestrian / Cyclist).
+"""Fine-tune RT-DETR on KITTI (Car / Pedestrian / Cyclist).
 
-    python -m rt3d.finetune --kitti-root $KITTI_ROOT --out runs/kitti_r18 \
-        --steps 20000 --batch 8 --input-size 1280 384
+    # KITTI tracking frames, AB3DMOT sequence split (train 10 / val 11 sequences):
+    python -m rt3d.finetune --dataset tracking --kitti-root $KITTI_ROOT \
+        --image-zip $KITTI_IMAGE_ZIP --out runs/kitti_trk_r18 --steps 6000 --batch 8 --amp
+    # KITTI object detection (random 90/10 split of the training images):
+    python -m rt3d.finetune --dataset object --kitti-root $KITTI_ROOT --out runs/kitti_obj_r18
 
 Writes <out>/metrics.jsonl (train loss, val loss, val COCO-style mAP), <out>/best.pt and
 <out>/last.pt (state_dicts of rt3d.detector.RTDetrTensorWrapper, loadable by
@@ -25,7 +28,8 @@ import numpy as np
 import torch
 
 from rt3d.detector import DEFAULT_MODEL, RTDetrTensorWrapper
-from rt3d.kitti import KittiDetection, kitti_root, split_ids
+from rt3d.kitti import (TRACKING_TRAIN_SEQS, TRACKING_VAL_SEQS, KittiDetection,
+                        KittiTrackingDetection, kitti_root, split_ids)
 from rt3d.labels import KITTI_CLASSES
 from rt3d.postprocess import postprocess
 from rt3d.preprocess import preprocess
@@ -41,23 +45,37 @@ def load_for_kitti(model_dir: str | Path) -> RTDetrTensorWrapper:
     return RTDetrTensorWrapper(hf)
 
 
-def make_batch(ds: KittiDetection, idx: list[int], size: tuple[int, int], flip: bool,
-               rng: np.random.Generator, device: str):
-    xs, targets = [], []
-    for i in idx:
-        img, t = ds[i]
+class TrainView(torch.utils.data.Dataset):
+    """Preprocessed training samples with random horizontal flips (decoding and resizing run
+    in DataLoader workers)."""
+
+    def __init__(self, ds, size: tuple[int, int], flip: bool = True):
+        self.ds, self.size, self.flip = ds, size, flip
+
+    def __len__(self) -> int:
+        return len(self.ds)
+
+    def __getitem__(self, i: int):
+        img, t = self.ds[i]
         boxes = t["boxes"].copy()
-        if flip and rng.random() < 0.5:
+        if self.flip and np.random.random() < 0.5:
             img = img[:, ::-1].copy()
             boxes[:, 0] = 1.0 - boxes[:, 0]
-        xs.append(preprocess(img, size)[0])
-        targets.append({"class_labels": torch.from_numpy(t["class_labels"]).to(device),
-                        "boxes": torch.from_numpy(boxes).to(device)})
-    return torch.from_numpy(np.stack(xs)).to(device), targets
+        return preprocess(img, self.size)[0], t["class_labels"], boxes
+
+
+def collate(batch):
+    x = torch.from_numpy(np.stack([b[0] for b in batch]))
+    targets = [{"class_labels": torch.from_numpy(b[1]), "boxes": torch.from_numpy(b[2])} for b in batch]
+    return x, targets
+
+
+def worker_init(worker_id: int) -> None:
+    np.random.seed((torch.initial_seed() + worker_id) % 2**32)
 
 
 @torch.no_grad()
-def evaluate(model: RTDetrTensorWrapper, ds: KittiDetection, size: tuple[int, int], device: str,
+def evaluate(model: RTDetrTensorWrapper, ds, size: tuple[int, int], device: str,
              max_images: int | None = None) -> dict:
     from pycocotools.coco import COCO
     from pycocotools.cocoeval import COCOeval
@@ -98,6 +116,14 @@ def evaluate(model: RTDetrTensorWrapper, ds: KittiDetection, size: tuple[int, in
 def main(argv: list[str] | None = None) -> dict:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--kitti-root", default=None, help="defaults to $KITTI_ROOT")
+    p.add_argument("--dataset", choices=("tracking", "object"), default="tracking")
+    p.add_argument("--image-zip", default=None, help="tracking images inside data_tracking_image_2.zip "
+                   "(defaults to $KITTI_IMAGE_ZIP)")
+    p.add_argument("--train-seqs", default=",".join(TRACKING_TRAIN_SEQS))
+    p.add_argument("--val-seqs", default=",".join(TRACKING_VAL_SEQS))
+    p.add_argument("--train-stride", type=int, default=1)
+    p.add_argument("--val-stride", type=int, default=10)
+    p.add_argument("--workers", type=int, default=4)
     p.add_argument("--model", default=str(DEFAULT_MODEL))
     p.add_argument("--out", required=True)
     p.add_argument("--steps", type=int, default=20000)
@@ -115,10 +141,13 @@ def main(argv: list[str] | None = None) -> dict:
 
     root = kitti_root(a.kitti_root)
     torch.manual_seed(a.seed)
-    rng = np.random.default_rng(a.seed)
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    train_ids, val_ids = split_ids(root, a.val_fraction, a.seed)
-    train, val = KittiDetection(root, train_ids), KittiDetection(root, val_ids)
+    if a.dataset == "tracking":
+        train = KittiTrackingDetection(root, a.train_seqs.split(","), a.train_stride, a.image_zip)
+        val = KittiTrackingDetection(root, a.val_seqs.split(","), a.val_stride, a.image_zip)
+    else:
+        train_ids, val_ids = split_ids(root, a.val_fraction, a.seed)
+        train, val = KittiDetection(root, train_ids), KittiDetection(root, val_ids)
     size = tuple(a.input_size)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -135,13 +164,21 @@ def main(argv: list[str] | None = None) -> dict:
     warmup = min(500, max(1, a.steps // 10))
     best_ap, last = -1.0, {}
     log = (out / "metrics.jsonl").open("a")
+    sampler = torch.utils.data.RandomSampler(train, replacement=True, num_samples=a.steps * a.batch,
+                                             generator=torch.Generator().manual_seed(a.seed))
+    loader = torch.utils.data.DataLoader(TrainView(train, size), batch_size=a.batch, sampler=sampler,
+                                         num_workers=a.workers, collate_fn=collate,
+                                         worker_init_fn=worker_init, pin_memory=device == "cuda",
+                                         persistent_workers=a.workers > 0)
+    batches = iter(loader)
     t0 = time.time()
     for step in range(1, a.steps + 1):
         f = step / warmup if step <= warmup else 0.5 * (1 + math.cos(math.pi * (step - warmup) / max(1, a.steps - warmup)))
         for g, lr in zip(opt.param_groups, base_lrs):
             g["lr"] = lr * f
-        idx = rng.integers(0, len(train), a.batch).tolist()
-        x, targets = make_batch(train, idx, size, True, rng, device)
+        x, targets = next(batches)
+        x = x.to(device, non_blocking=True)
+        targets = [{k: v.to(device) for k, v in t.items()} for t in targets]
         with torch.autocast(device_type="cuda", dtype=torch.float16, enabled=a.amp and device == "cuda"):
             loss = model.model(pixel_values=x, labels=targets).loss
         opt.zero_grad(set_to_none=True)

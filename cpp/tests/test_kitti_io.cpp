@@ -55,3 +55,25 @@ TEST_CASE("kitti: tracking result row") {
   REQUIRE(z == Catch::Approx(20.0));
   REQUIRE(score == Catch::Approx(0.9));
 }
+
+TEST_CASE("kitti: box files round trip (labels and detections)") {
+  const std::string path = "test_boxes_tmp.txt";
+  {
+    std::ofstream f(path);
+    f << "0 2 Pedestrian 0 1 -2.5 100.5 120 150 300 1.7 0.6 0.8 1 1.6 12 -1.6\n";
+    f << "0 -1 DontCare -1 -1 -10 500 150 540 180 -1 -1 -1 -1000 -1000 -1000 -10\n";
+    f << format_kitti_detection(3, 0, 10, 20, 30, 40, 0.75f) << "\n";
+  }
+  const auto b = read_kitti_boxes(path);
+  std::remove(path.c_str());
+  REQUIRE(b.size() == 3);
+  REQUIRE(b[0].cls == 1);
+  REQUIRE(b[0].track_id == 2);
+  REQUIRE(b[0].occluded == 1);
+  REQUIRE(b[0].x1 == Catch::Approx(100.5));
+  REQUIRE(b[0].score == Catch::Approx(1.0));
+  REQUIRE(b[1].cls == -1);
+  REQUIRE(b[2].frame == 3);
+  REQUIRE(b[2].cls == 0);
+  REQUIRE(b[2].score == Catch::Approx(0.75));
+}

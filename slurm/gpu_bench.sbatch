@@ -9,4 +9,5 @@
 # Account is passed on the command line: sbatch -A "$SLURM_ACCOUNT" slurm/gpu_bench.sbatch
 set -euo pipefail
 cd "${SLURM_SUBMIT_DIR}"
-bash scripts/gpu_pipeline.sh
+S="${TMPDIR:-/tmp}/gpu_pipeline_${SLURM_JOB_ID}.sh"; cp scripts/gpu_pipeline.sh "$S"  # private copy: edits cannot break a running job
+bash "$S"

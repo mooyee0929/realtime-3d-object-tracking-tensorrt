@@ -36,9 +36,12 @@ using Clock = std::chrono::steady_clock;
 namespace {
 
 struct Args {
-  std::string video, images, calib, oxts, backend = "trt", model, out, out_dir, kitti_out;
+  std::string video, images, image_list, calib, oxts, backend = "trt", model, out, out_dir, kitti_out,
+      dets_out;
+  double dets_thr = 0.1;  // detections written to --dets-out (tracking still uses score_thr)
   std::string label_map = "coco";  // coco (pretrained) | kitti (fine-tuned 3-class model)
   std::string motion = "cv";
+  std::string lift = "ground";  // ground | height | fused
   double fps = 10.0, score_thr = 0.4, cam_height = 1.65, pitch = 0.0;
   int max_frames = -1, threads = 0;
   bool realtime = false;
@@ -67,8 +70,6 @@ int tracker_class(const std::string& map, int label) {
   }
 }
 
-double center_offset(int cls) { return cls == 0 ? 1.5 : 0.3; }
-
 bool probe_video(const std::string& path, int& w, int& h) {
   const std::string cmd = "ffprobe -v error -select_streams v:0 -show_entries stream=width,height "
                           "-of csv=p=0:s=x \"" + path + "\"";
@@ -93,11 +94,14 @@ std::vector<std::string> list_images(const std::string& dir) {
 }
 
 void usage() {
-  std::cerr << "usage: track run (--video F | --images DIR) --backend {onnx,trt} --model M\n"
+  std::cerr << "usage: track run (--video F | --images DIR | --image-list F) --backend {onnx,trt} --model M\n"
+               "       (--image-list: one path or <archive.zip>::<member> per line, in frame order)\n"
                "       [--calib KITTI_CALIB] [--oxts KITTI_OXTS] [--fps 10] [--out demo.mp4 |\n"
                "       --out-dir DIR] [--label-map coco|kitti] [--motion cv|ctrv] [--realtime]\n"
+               "       [--lift ground|height|fused]\n"
                "       [--max-frames N] [--score-thr 0.4] [--cam-height 1.65] [--pitch 0]\n"
-               "       [--kitti-out results.txt]  (KITTI tracking format, for TrackEval)\n";
+               "       [--kitti-out results.txt]  (KITTI tracking format, for TrackEval)\n"
+               "       [--dets-out dets.txt --dets-thr 0.1]  (raw detections, for track_dets)\n";
 }
 
 }  // namespace
@@ -116,6 +120,7 @@ int main(int argc, char** argv) {
     const std::string k = argv[i];
     if (k == "--video") a.video = next();
     else if (k == "--images") a.images = next();
+    else if (k == "--image-list") a.image_list = next();
     else if (k == "--calib") a.calib = next();
     else if (k == "--oxts") a.oxts = next();
     else if (k == "--backend") a.backend = next();
@@ -123,8 +128,11 @@ int main(int argc, char** argv) {
     else if (k == "--out") a.out = next();
     else if (k == "--out-dir") a.out_dir = next();
     else if (k == "--kitti-out") a.kitti_out = next();
+    else if (k == "--dets-out") a.dets_out = next();
+    else if (k == "--dets-thr") a.dets_thr = std::stod(next());
     else if (k == "--label-map") a.label_map = next();
     else if (k == "--motion") a.motion = next();
+    else if (k == "--lift") a.lift = next();
     else if (k == "--fps") a.fps = std::stod(next());
     else if (k == "--score-thr") a.score_thr = std::stod(next());
     else if (k == "--cam-height") a.cam_height = std::stod(next());
@@ -137,7 +145,8 @@ int main(int argc, char** argv) {
       return 2;
     }
   }
-  if ((a.video.empty() == a.images.empty()) || a.model.empty()) {
+  const int n_sources = !a.video.empty() + !a.images.empty() + !a.image_list.empty();
+  if (n_sources != 1 || a.model.empty()) {
     usage();
     return 2;
   }
@@ -180,7 +189,16 @@ int main(int argc, char** argv) {
         }
         if (p) pclose(p);
       } else {
-        for (const auto& path : list_images(a.images)) {
+        std::vector<std::string> paths;
+        if (!a.image_list.empty()) {
+          std::ifstream lf(a.image_list);
+          std::string line;
+          while (std::getline(lf, line))
+            if (!line.empty()) paths.push_back(line);
+        } else {
+          paths = list_images(a.images);
+        }
+        for (const auto& path : paths) {
           if (a.max_frames >= 0 && idx >= a.max_frames) break;
           Frame f{idx++, load_rgb(path), Clock::now()};
           if (!q_frames.push(std::move(f), a.realtime)) break;
@@ -201,7 +219,9 @@ int main(int argc, char** argv) {
         det->infer(in.data(), logits.data(), boxes.data(), nullptr);
         auto b = postprocess_rtdetr(logits.data(), boxes.data(), det->num_queries(),
                                     det->num_classes(), f->img.width, f->img.height, 100,
-                                    static_cast<float>(a.score_thr));
+                                    static_cast<float>(a.dets_out.empty()
+                                                           ? a.score_thr
+                                                           : std::min(a.score_thr, a.dets_thr)));
         const double ms = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
         if (!q_dets.push(DetFrame{std::move(*f), std::move(b), ms})) break;
       }
@@ -212,10 +232,15 @@ int main(int argc, char** argv) {
     TrackerParams tp;
     tp.model = a.motion == "ctrv" ? MotionModel::CTRV : MotionModel::ConstantVelocity;
     MultiObjectTracker tracker(tp);
+    LiftParams lift_params;
+    lift_params.method = a.lift == "height" ? LiftMethod::HeightPrior
+                         : a.lift == "fused" ? LiftMethod::Fused
+                                             : LiftMethod::GroundPlane;
     std::unique_ptr<BevRenderer> bev;  // created at the first frame, square with its height
     FILE* enc = nullptr;
     int enc_w = 0, enc_h = 0;
-    std::unique_ptr<std::ofstream> kitti_file;
+    std::unique_ptr<std::ofstream> kitti_file, dets_file;
+    if (!a.dets_out.empty()) dets_file = std::make_unique<std::ofstream>(a.dets_out);
     if (!a.kitti_out.empty()) kitti_file = std::make_unique<std::ofstream>(a.kitti_out);
     int n = 0;
     std::vector<double> e2e;
@@ -227,9 +252,13 @@ int main(int argc, char** argv) {
       for (const auto& b : d->boxes) {
         const int cls = tracker_class(a.label_map, b.label);
         if (cls < 0) continue;
+        if (dets_file)
+          *dets_file << format_kitti_detection(d->frame.index, cls, b.x1, b.y1, b.x2, b.y2, b.score)
+                     << "\n";
+        if (b.score < a.score_thr) continue;
         draw_rect(cam_img, static_cast<int>(b.x1), static_cast<int>(b.y1), static_cast<int>(b.x2),
                   static_cast<int>(b.y2), {255, 255, 0}, 2);
-        const auto l = lift_box(cam, b.x1, b.y1, b.x2, b.y2, 2.0, center_offset(cls));
+        const auto l = lift_box_with(cam, b.x1, b.y1, b.x2, b.y2, cls, 2.0, lift_params);
         if (l) {
           dets3d.push_back({l->ground, l->cov, cls, b.score});
           det_box.push_back(&b);

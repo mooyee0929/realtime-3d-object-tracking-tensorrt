@@ -61,4 +61,20 @@ std::optional<LiftedPoint> lift_box_height_prior(const PinholeCamera& cam, doubl
 // Information-weighted combination of two estimates (treated as independent).
 LiftedPoint fuse(const LiftedPoint& a, const LiftedPoint& b);
 
+enum class LiftMethod { GroundPlane, HeightPrior, Fused };
+
+// Per-class lifting configuration. Classes: 0 car, 1 pedestrian, 2 cyclist.
+struct LiftParams {
+  LiftMethod method = LiftMethod::GroundPlane;
+  double center_offset_car = 1.5;  // [m] near face -> centre, pushed along the viewing ray
+  double center_offset_ped = 0.3;  // also used for cyclists
+  double height_car = 1.5, height_car_std = 0.08;  // class height priors [m]
+  double height_ped = 1.72, height_ped_std = 0.08;
+};
+
+// Lifts a 2-D box of tracker class `cls` with the configured method.
+std::optional<LiftedPoint> lift_box_with(const PinholeCamera& cam, double x1, double y1, double x2,
+                                         double y2, int cls, double pixel_std,
+                                         const LiftParams& lp, double max_range = 80.0);
+
 }  // namespace rt3d
