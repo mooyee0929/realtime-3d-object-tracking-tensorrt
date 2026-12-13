@@ -27,6 +27,7 @@ CLASSES = ("Car", "Pedestrian", "Cyclist")
 ID_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
 CAMERA_COLOR = "#f47230"   # slot 2, orange
 FUSION_COLOR = "#257de0"   # slot 1, blue
+STEREO_COLOR = "#00b894"   # slot 3, green
 SURFACE = "#ffffff"
 INK = "#191919"
 INK_2 = "#666666"
@@ -129,7 +130,7 @@ def draw_bev(title: str, color: str, scan, gt, tracks, trails, w: int) -> Image.
     return img
 
 
-def legend_strip(w: int) -> Image.Image:
+def legend_strip(w: int, colors: list[str]) -> Image.Image:
     img = Image.new("RGB", (w, 26), SURFACE)
     d = ImageDraw.Draw(img)
     f = font(12)
@@ -145,9 +146,9 @@ def legend_strip(w: int) -> Image.Image:
     d.polygon([(x + 6, 6), (x, 20), (x + 12, 20)], fill=INK)
     d.text((x + 18, 6), "ego car", fill=INK_2, font=f)
     x += 80
-    d.ellipse([x, 9, x + 10, 19], fill=CAMERA_COLOR)
-    d.ellipse([x + 13, 9, x + 23, 19], fill=FUSION_COLOR)
-    d.text((x + 30, 6), "tracked object, trail = last 1 s", fill=INK_2, font=f)
+    for k, c in enumerate(colors):
+        d.ellipse([x + 13 * k, 9, x + 13 * k + 10, 19], fill=c)
+    d.text((x + 13 * len(colors) + 4, 6), "tracked object, trail = last 1 s", fill=INK_2, font=f)
     return img
 
 
@@ -159,6 +160,9 @@ def main() -> None:
     ap.add_argument("--frames", type=int, default=120)
     ap.add_argument("--camera", required=True, help="track_dets output, camera height-prior lift")
     ap.add_argument("--fusion", required=True, help="track_dets output, camera + LiDAR late fusion")
+    ap.add_argument("--stereo", help="optional third run (camera-only stereo-depth lift), drawn "
+                    "between the two; its boxes are then the ones drawn on the image")
+    ap.add_argument("--stereo-title", default="Camera only: stereo depth")
     ap.add_argument("--out-dir", required=True, help="one PNG per frame (input for an MP4)")
     ap.add_argument("--webp", help="also write an animated WebP of all frames")
     ap.add_argument("--webp-width", type=int, default=800)
@@ -174,10 +178,12 @@ def main() -> None:
     for o in parse_tracking_labels(tr / "label_02" / f"{a.seq}.txt"):
         if o.type in CLASSES:
             labels[o.frame].append((o.location[0], o.location[2]))
-    cam_tracks = read_tracks(Path(a.camera))
-    fus_tracks = read_tracks(Path(a.fusion))
-    trails_c: dict[int, deque] = defaultdict(lambda: deque(maxlen=10))
-    trails_f: dict[int, deque] = defaultdict(lambda: deque(maxlen=10))
+    runs = [("Camera only: height-prior lift", CAMERA_COLOR, read_tracks(Path(a.camera)))]
+    if a.stereo:
+        runs.append((a.stereo_title, STEREO_COLOR, read_tracks(Path(a.stereo))))
+    runs.append(("Camera + LiDAR late fusion", FUSION_COLOR, read_tracks(Path(a.fusion))))
+    box_tracks = runs[1][2] if a.stereo else runs[-1][2]
+    trails_all = [defaultdict(lambda: deque(maxlen=10)) for _ in runs]
     out = Path(a.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     # Trails are kept in the world frame (OXTS poses) and drawn in the current camera frame.
@@ -200,7 +206,7 @@ def main() -> None:
         c, s = np.cos(yaw), np.sin(yaw)
         return x + c * fx - s * fy, y + s * fx + c * fy
 
-    half = WIDTH // 2
+    pw = WIDTH // len(runs)
     for i, fr in enumerate(range(a.start, a.start + a.frames)):
         img_path = tr / "image_02" / a.seq / f"{fr:06d}.png"
         if not img_path.exists():
@@ -209,7 +215,7 @@ def main() -> None:
         sx = WIDTH / im.width
         im = im.resize((WIDTH, round(im.height * sx)), Image.LANCZOS)
         d = ImageDraw.Draw(im)
-        for tid, cls, x1, y1, x2, y2, *_ in fus_tracks.get(fr, []):
+        for tid, cls, x1, y1, x2, y2, *_ in box_tracks.get(fr, []):
             col = ID_COLORS[tid % len(ID_COLORS)]
             d.rectangle([x1 * sx, y1 * sx, x2 * sx, y2 * sx], outline=col, width=2)
             tag = f"{tid}"
@@ -225,29 +231,28 @@ def main() -> None:
                 fill=INK_2, font=font(13))
 
         scan = load_scan(tr / "velodyne" / a.seq / f"{fr:06d}.bin", T)
-        cur_c = [(t[0], t[6], t[7]) for t in cam_tracks.get(fr, [])]
-        cur_f = [(t[0], t[6], t[7]) for t in fus_tracks.get(fr, [])]
-        for trails, cur in ((trails_c, cur_c), (trails_f, cur_f)):
+        bevs = []
+        for (title, color, tracks), trails in zip(runs, trails_all):
+            cur = [(t[0], t[6], t[7]) for t in tracks.get(fr, [])]
             for tid, x, z in cur:
                 trails[tid].append(to_world(x, z, fr))
             live = {tid for tid, *_ in cur}
             for tid in list(trails):
                 if tid not in live:
                     del trails[tid]
-        bev_c = draw_bev("Camera only: height-prior lift", CAMERA_COLOR, scan, labels.get(fr, []),
-                         cur_c, {k: to_current(v, fr) for k, v in trails_c.items()}, half)
-        bev_f = draw_bev("Camera + LiDAR late fusion", FUSION_COLOR, scan, labels.get(fr, []),
-                         cur_f, {k: to_current(v, fr) for k, v in trails_f.items()}, half)
+            bevs.append(draw_bev(title, color, scan, labels.get(fr, []), cur,
+                                 {k: to_current(v, fr) for k, v in trails.items()}, pw))
         canvas = Image.new("RGB", (WIDTH, header.height + im.height + BEV_H + 26 + 2), SURFACE)
         y = 0
         for part in (header, im):
             canvas.paste(part, (0, y))
             y += part.height
-        canvas.paste(bev_c, (0, y))
-        canvas.paste(bev_f, (half, y))
-        ImageDraw.Draw(canvas).line([(half, y + 4), (half, y + BEV_H - 4)], fill=GRID, width=1)
+        for k, bev in enumerate(bevs):
+            canvas.paste(bev, (k * pw, y))
+            if k:
+                ImageDraw.Draw(canvas).line([(k * pw, y + 4), (k * pw, y + BEV_H - 4)], fill=GRID, width=1)
         y += BEV_H
-        canvas.paste(legend_strip(WIDTH), (0, y + 2))
+        canvas.paste(legend_strip(WIDTH, [c for _, c, _ in runs]), (0, y + 2))
         canvas.save(out / f"{i:04d}.png")
         if a.poster and fr == a.poster_frame:
             bev_top = header.height + im.height
