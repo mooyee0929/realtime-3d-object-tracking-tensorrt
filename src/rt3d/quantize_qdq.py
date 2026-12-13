@@ -115,10 +115,17 @@ def main() -> None:
         calibration_providers=providers,
         extra_options={"ActivationSymmetric": True, "WeightSymmetric": True,
                        "CalibPercentile": a.percentile, "AddQDQPairToWeight": False,
-                       "DedicatedQDQPair": False, "QDQKeepRemovableActivations": False})
+                       "DedicatedQDQPair": False, "QDQKeepRemovableActivations": False,
+                       # TensorRT 8.6 rejects DequantizeLinear on an INT32 bias initializer.
+                       "QuantizeBias": False})
     pre.unlink(missing_ok=True)
     m = onnx.load(a.out, load_external_data=False)
     n_q = sum(1 for n in m.graph.node if n.op_type == "QuantizeLinear")
+    inits = {i.name: i.data_type for i in m.graph.initializer}
+    bad = [n.name for n in m.graph.node if n.op_type == "DequantizeLinear"
+           and inits.get(n.input[0]) == onnx.TensorProto.INT32]
+    if bad:
+        raise SystemExit(f"INT32 DequantizeLinear inputs (TensorRT cannot parse): {bad[:3]}")
     meta = {"onnx": a.onnx, "out": a.out, "ops": a.ops.split(","), "method": a.method,
             "percentile": a.percentile, "calib_frames": len(paths), "quantize_nodes": n_q,
             "providers": providers, "seconds": round(time.time() - t0, 1)}

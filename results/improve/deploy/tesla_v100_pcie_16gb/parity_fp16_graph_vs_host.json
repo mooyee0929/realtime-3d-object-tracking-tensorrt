@@ -1,0 +1,15 @@
+{
+  "a": "/tmp/rt3d_deploy_960060/dump_host",
+  "b": "/tmp/rt3d_deploy_960060/dump_graph",
+  "images": 200,
+  "max_abs_logit_diff": 4.8544921875,
+  "mean_max_abs_logit_diff": 3.13629150390625,
+  "max_abs_box_diff": 0.9991164207458496,
+  "top_query_agreement": 0.975,
+  "score_thr": 0.3,
+  "detections_a": 2272,
+  "detections_b": 2271,
+  "detections_a_matched_in_b": 0.9951584507042254,
+  "matched_max_abs_score_diff": 0.4019356966018677,
+  "matched_mean_abs_score_diff": 0.0023014748003333807
+}
