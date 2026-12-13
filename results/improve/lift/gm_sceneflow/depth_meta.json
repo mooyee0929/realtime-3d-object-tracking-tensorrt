@@ -1,0 +1,93 @@
+{
+  "per_seq": {
+    "0000": {
+      "frames": 154,
+      "ms_per_frame": 170.13542284101447
+    },
+    "0001": {
+      "frames": 447,
+      "ms_per_frame": 171.2951573850882
+    },
+    "0002": {
+      "frames": 233,
+      "ms_per_frame": 171.31700327521875
+    },
+    "0003": {
+      "frames": 144,
+      "ms_per_frame": 174.25715322974776
+    },
+    "0004": {
+      "frames": 314,
+      "ms_per_frame": 171.17082416818366
+    },
+    "0005": {
+      "frames": 297,
+      "ms_per_frame": 171.02471443071758
+    },
+    "0006": {
+      "frames": 270,
+      "ms_per_frame": 172.85743749366617
+    },
+    "0007": {
+      "frames": 800,
+      "ms_per_frame": 170.43610518833376
+    },
+    "0008": {
+      "frames": 390,
+      "ms_per_frame": 168.95842366404347
+    },
+    "0009": {
+      "frames": 803,
+      "ms_per_frame": 170.45172653102637
+    },
+    "0010": {
+      "frames": 294,
+      "ms_per_frame": 169.55959590661072
+    },
+    "0011": {
+      "frames": 373,
+      "ms_per_frame": 170.14985823112985
+    },
+    "0012": {
+      "frames": 78,
+      "ms_per_frame": 168.29373411936302
+    },
+    "0013": {
+      "frames": 340,
+      "ms_per_frame": 169.44569046817608
+    },
+    "0014": {
+      "frames": 106,
+      "ms_per_frame": 168.95782121337285
+    },
+    "0015": {
+      "frames": 376,
+      "ms_per_frame": 166.96306701619028
+    },
+    "0016": {
+      "frames": 209,
+      "ms_per_frame": 166.8674022543664
+    },
+    "0017": {
+      "frames": 145,
+      "ms_per_frame": 169.96586322784424
+    },
+    "0018": {
+      "frames": 339,
+      "ms_per_frame": 169.0703459128648
+    },
+    "0019": {
+      "frames": 1059,
+      "ms_per_frame": 171.91061937379203
+    },
+    "0020": {
+      "frames": 837,
+      "ms_per_frame": 169.96105760335922
+    }
+  },
+  "method": "gmstereo",
+  "weights": "/scratch/cse584f26_class_root/cse584f26_class/fsyang/rt3d_improve/models/gmstereo-scale2-regrefine3-resumeflowthings-sceneflow-f724fee6.pth",
+  "hf_model": null,
+  "step": 2,
+  "scale_per_m": 100
+}
