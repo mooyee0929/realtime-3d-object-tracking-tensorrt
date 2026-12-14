@@ -1,0 +1,17 @@
+{
+  "onnx": "engines/rtdetr_r18vd_kitti.onnx",
+  "out": "engines/rtdetr_r18vd_kitti_qdq_convmm.onnx",
+  "ops": [
+    "Conv",
+    "MatMul"
+  ],
+  "method": "percentile",
+  "percentile": 99.99,
+  "calib_frames": 200,
+  "quantize_nodes": 408,
+  "providers": [
+    "CPUExecutionProvider"
+  ],
+  "recipe": "trt",
+  "seconds": 947.5
+}

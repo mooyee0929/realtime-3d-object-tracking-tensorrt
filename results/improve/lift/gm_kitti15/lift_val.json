@@ -1,0 +1,91 @@
+{
+  "seqs": "0001,0006,0008,0010,0012,0013,0014,0015,0016,0018,0019", "stride": 1, "point_source": "/scratch/cse584f26_class_root/cse584f26_class/fsyang/rt3d_improve/depth/gm_kitti15", "scans": 3572, "missing_scans": 0, "boxes_in_missing_scans": 0, "min_points": 5, "pixel_std": 2,
+  "lidar_cluster": "mode", "lidar_offset_model": "extent",
+  "lidar_center_offset": {"car": 0.062, "pedestrian": -0.025},
+  "lidar_std_along_across": {"car": [0.85, 0.161], "pedestrian": [0.212, 0.1]},
+  "projection_ms_64": 1.1074,
+  "car_points_in_box_median": {"64": 679.5000},
+  "methods": {
+    "camera_ground": {
+      "all": {"n_gt": 19722, "n_lifted": 19270, "coverage": 0.9771, "median_err_m": 2.1207, "p90_err_m": 12.1503, "mean_err_m": 4.4874, "along_bias_m": 1.2635, "along_std_m": 2.6868, "across_std_m": 0.1265, "mean_nees": 415.6472},
+      "car": {"n_gt": 8226, "n_lifted": 7940, "coverage": 0.9652, "median_err_m": 2.8588, "p90_err_m": 15.5738, "mean_err_m": 5.4428, "along_bias_m": 0.2397, "along_std_m": 4.3215, "across_std_m": 0.1451, "mean_nees": 852.1345},
+      "car_0-20m": {"n_gt": 2769, "n_lifted": 2768, "coverage": 0.9996, "median_err_m": 1.7737, "p90_err_m": 4.4046, "mean_err_m": 2.2069, "along_bias_m": 0.8165, "along_std_m": 2.3769, "across_std_m": 0.3442, "mean_nees": 0.0000},
+      "car_20-40m": {"n_gt": 4680, "n_lifted": 4545, "coverage": 0.9712, "median_err_m": 3.6871, "p90_err_m": 16.7924, "mean_err_m": 6.7063, "along_bias_m": -0.0571, "along_std_m": 5.4733, "across_std_m": 0.1068, "mean_nees": 0.0000},
+      "car_40-80m": {"n_gt": 777, "n_lifted": 627, "coverage": 0.8069, "median_err_m": 10.2513, "p90_err_m": 22.6210, "mean_err_m": 10.5689, "along_bias_m": -1.8867, "along_std_m": 13.9282, "across_std_m": 0.0340, "mean_nees": 0.0000},
+      "cyclist": {"n_gt": 1399, "n_lifted": 1345, "coverage": 0.9614, "median_err_m": 2.8470, "p90_err_m": 16.5836, "mean_err_m": 7.6702, "along_bias_m": 2.6134, "along_std_m": 4.1703, "across_std_m": 0.0567, "mean_nees": 151.0789},
+      "pedestrian": {"n_gt": 10097, "n_lifted": 9985, "coverage": 0.9889, "median_err_m": 1.5898, "p90_err_m": 7.9489, "mean_err_m": 3.2990, "along_bias_m": 1.5068, "along_std_m": 1.8955, "across_std_m": 0.1279, "mean_nees": 104.1935}
+    },
+    "camera_height_prior": {
+      "all": {"n_gt": 19722, "n_lifted": 19722, "coverage": 1.0000, "median_err_m": 0.9107, "p90_err_m": 3.4004, "mean_err_m": 1.4788, "along_bias_m": -0.6183, "along_std_m": 1.0976, "across_std_m": 0.1099, "mean_nees": 460.1300},
+      "car": {"n_gt": 8226, "n_lifted": 8226, "coverage": 1.0000, "median_err_m": 1.4026, "p90_err_m": 4.5782, "mean_err_m": 2.0946, "along_bias_m": -0.7185, "along_std_m": 1.6387, "across_std_m": 0.1201, "mean_nees": 983.1310},
+      "car_0-20m": {"n_gt": 2769, "n_lifted": 2769, "coverage": 1.0000, "median_err_m": 1.1335, "p90_err_m": 4.5261, "mean_err_m": 1.8233, "along_bias_m": -0.1167, "along_std_m": 1.4677, "across_std_m": 0.3325, "mean_nees": 0.0000},
+      "car_20-40m": {"n_gt": 4680, "n_lifted": 4680, "coverage": 1.0000, "median_err_m": 1.4349, "p90_err_m": 4.2918, "mean_err_m": 1.9895, "along_bias_m": -0.8973, "along_std_m": 1.5675, "across_std_m": 0.0890, "mean_nees": 0.0000},
+      "car_40-80m": {"n_gt": 777, "n_lifted": 777, "coverage": 1.0000, "median_err_m": 2.7114, "p90_err_m": 9.0132, "mean_err_m": 3.6940, "along_bias_m": -2.4306, "along_std_m": 3.6440, "across_std_m": 0.0331, "mean_nees": 0.0000},
+      "cyclist": {"n_gt": 1399, "n_lifted": 1399, "coverage": 1.0000, "median_err_m": 0.7877, "p90_err_m": 2.2068, "mean_err_m": 1.1645, "along_bias_m": -0.7819, "along_std_m": 0.5782, "across_std_m": 0.0288, "mean_nees": 93.3759},
+      "pedestrian": {"n_gt": 10097, "n_lifted": 10097, "coverage": 1.0000, "median_err_m": 0.7406, "p90_err_m": 2.1456, "mean_err_m": 1.0207, "along_bias_m": -0.5183, "along_std_m": 0.8455, "across_std_m": 0.1084, "mean_nees": 84.8584}
+    },
+    "camera_fused": {
+      "all": {"n_gt": 19722, "n_lifted": 19722, "coverage": 1.0000, "median_err_m": 1.6225, "p90_err_m": 4.6529, "mean_err_m": 2.1701, "along_bias_m": 0.7646, "along_std_m": 1.9212, "across_std_m": 0.1206, "mean_nees": 855.3052},
+      "car": {"n_gt": 8226, "n_lifted": 8226, "coverage": 1.0000, "median_err_m": 2.2995, "p90_err_m": 6.4055, "mean_err_m": 3.0617, "along_bias_m": -0.1808, "along_std_m": 3.3027, "across_std_m": 0.1273, "mean_nees": 1798.0778},
+      "car_0-20m": {"n_gt": 2769, "n_lifted": 2769, "coverage": 1.0000, "median_err_m": 1.5595, "p90_err_m": 4.4066, "mean_err_m": 1.9821, "along_bias_m": 0.5925, "along_std_m": 2.0663, "across_std_m": 0.3421, "mean_nees": 0.0000},
+      "car_20-40m": {"n_gt": 4680, "n_lifted": 4680, "coverage": 1.0000, "median_err_m": 2.7172, "p90_err_m": 6.4069, "mean_err_m": 3.1769, "along_bias_m": -0.5176, "along_std_m": 3.7382, "across_std_m": 0.0976, "mean_nees": 0.0000},
+      "car_40-80m": {"n_gt": 777, "n_lifted": 777, "coverage": 1.0000, "median_err_m": 4.8593, "p90_err_m": 11.2135, "mean_err_m": 6.2156, "along_bias_m": -2.8763, "along_std_m": 6.0060, "across_std_m": 0.0297, "mean_nees": 0.0000},
+      "cyclist": {"n_gt": 1399, "n_lifted": 1399, "coverage": 1.0000, "median_err_m": 1.4822, "p90_err_m": 3.8270, "mean_err_m": 1.8953, "along_bias_m": 1.2583, "along_std_m": 2.2884, "across_std_m": 0.0433, "mean_nees": 219.9954},
+      "pedestrian": {"n_gt": 10097, "n_lifted": 10097, "coverage": 1.0000, "median_err_m": 1.1805, "p90_err_m": 3.1042, "mean_err_m": 1.4818, "along_bias_m": 1.0264, "along_std_m": 1.2629, "across_std_m": 0.1240, "mean_nees": 175.2569}
+    },
+    "lidar_64": {
+      "all": {"n_gt": 19722, "n_lifted": 19693, "coverage": 0.9985, "median_err_m": 0.3282, "p90_err_m": 6.2728, "mean_err_m": 1.9863, "along_bias_m": -0.0742, "along_std_m": 0.4672, "across_std_m": 0.1073, "mean_nees": 19.3248},
+      "car": {"n_gt": 8226, "n_lifted": 8197, "coverage": 0.9965, "median_err_m": 0.6495, "p90_err_m": 8.2395, "mean_err_m": 2.7910, "along_bias_m": 0.1205, "along_std_m": 0.8125, "across_std_m": 0.1568, "mean_nees": 6.5319},
+      "car_0-20m": {"n_gt": 2769, "n_lifted": 2766, "coverage": 0.9989, "median_err_m": 0.4899, "p90_err_m": 2.8037, "mean_err_m": 1.2555, "along_bias_m": 0.2742, "along_std_m": 0.5646, "across_std_m": 0.2803, "mean_nees": 0.0000},
+      "car_20-40m": {"n_gt": 4680, "n_lifted": 4667, "coverage": 0.9972, "median_err_m": 0.7047, "p90_err_m": 11.2854, "mean_err_m": 3.2600, "along_bias_m": -0.0209, "along_std_m": 1.0265, "across_std_m": 0.1173, "mean_nees": 0.0000},
+      "car_40-80m": {"n_gt": 777, "n_lifted": 764, "coverage": 0.9833, "median_err_m": 1.1083, "p90_err_m": 23.3521, "mean_err_m": 5.4854, "along_bias_m": -0.2088, "along_std_m": 1.7138, "across_std_m": 0.0907, "mean_nees": 0.0000},
+      "cyclist": {"n_gt": 1399, "n_lifted": 1399, "coverage": 1.0000, "median_err_m": 0.2828, "p90_err_m": 9.8758, "mean_err_m": 3.0079, "along_bias_m": -0.1446, "along_std_m": 0.4373, "across_std_m": 0.0908, "mean_nees": 73.2486},
+      "pedestrian": {"n_gt": 10097, "n_lifted": 10097, "coverage": 1.0000, "median_err_m": 0.1793, "p90_err_m": 3.6423, "mean_err_m": 1.1914, "along_bias_m": -0.0996, "along_std_m": 0.2165, "across_std_m": 0.0743, "mean_nees": 22.2389}
+    },
+    "fusion_64": {
+      "all": {"n_gt": 19722, "n_lifted": 19722, "coverage": 1.0000, "median_err_m": 0.3551, "p90_err_m": 3.2427, "mean_err_m": 1.0651, "along_bias_m": -0.0731, "along_std_m": 0.4955, "across_std_m": 0.1007, "mean_nees": 297.8007},
+      "car": {"n_gt": 8226, "n_lifted": 8226, "coverage": 1.0000, "median_err_m": 0.7021, "p90_err_m": 4.5666, "mean_err_m": 1.6998, "along_bias_m": 0.1073, "along_std_m": 0.9190, "across_std_m": 0.1456, "mean_nees": 663.8491},
+      "car_0-20m": {"n_gt": 2769, "n_lifted": 2769, "coverage": 1.0000, "median_err_m": 0.6137, "p90_err_m": 4.5274, "mean_err_m": 1.6571, "along_bias_m": 0.2715, "along_std_m": 0.7571, "across_std_m": 0.2713, "mean_nees": 0.0000},
+      "car_20-40m": {"n_gt": 4680, "n_lifted": 4680, "coverage": 1.0000, "median_err_m": 0.6905, "p90_err_m": 4.3193, "mean_err_m": 1.4804, "along_bias_m": -0.0073, "along_std_m": 0.9935, "across_std_m": 0.1024, "mean_nees": 0.0000},
+      "car_40-80m": {"n_gt": 777, "n_lifted": 777, "coverage": 1.0000, "median_err_m": 1.3283, "p90_err_m": 9.0132, "mean_err_m": 3.1734, "along_bias_m": -0.8450, "along_std_m": 2.3763, "across_std_m": 0.0717, "mean_nees": 0.0000},
+      "cyclist": {"n_gt": 1399, "n_lifted": 1399, "coverage": 1.0000, "median_err_m": 0.3242, "p90_err_m": 1.8924, "mean_err_m": 0.7361, "along_bias_m": -0.1448, "along_std_m": 0.4964, "across_std_m": 0.0706, "mean_nees": 48.3248},
+      "pedestrian": {"n_gt": 10097, "n_lifted": 10097, "coverage": 1.0000, "median_err_m": 0.1937, "p90_err_m": 1.6773, "mean_err_m": 0.5936, "along_bias_m": -0.0934, "along_std_m": 0.2317, "across_std_m": 0.0752, "mean_nees": 34.1485}
+    },
+    "lidar64_near_fixed": {
+      "all": {"n_gt": 19722, "n_lifted": 19631, "coverage": 0.9954, "median_err_m": 0.6638, "p90_err_m": 9.3576, "mean_err_m": 2.8105, "along_bias_m": -0.0985, "along_std_m": 1.0242, "across_std_m": 0.1249, "mean_nees": 22.3518},
+      "car": {"n_gt": 8226, "n_lifted": 8173, "coverage": 0.9936, "median_err_m": 1.5544, "p90_err_m": 12.4428, "mean_err_m": 4.3778, "along_bias_m": 0.1812, "along_std_m": 1.9781, "across_std_m": 0.2506, "mean_nees": 9.7855},
+      "car_0-20m": {"n_gt": 2769, "n_lifted": 2766, "coverage": 0.9989, "median_err_m": 1.1407, "p90_err_m": 4.0819, "mean_err_m": 1.8481, "along_bias_m": 0.6092, "along_std_m": 1.0234, "across_std_m": 0.4891, "mean_nees": 0.0000},
+      "car_20-40m": {"n_gt": 4680, "n_lifted": 4654, "coverage": 0.9944, "median_err_m": 2.4098, "p90_err_m": 15.3485, "mean_err_m": 5.3551, "along_bias_m": -1.8006, "along_std_m": 4.2691, "across_std_m": 0.1509, "mean_nees": 0.0000},
+      "car_40-80m": {"n_gt": 777, "n_lifted": 753, "coverage": 0.9691, "median_err_m": 1.8664, "p90_err_m": 27.5332, "mean_err_m": 7.6295, "along_bias_m": -0.1036, "along_std_m": 2.8958, "across_std_m": 0.1023, "mean_nees": 0.0000},
+      "cyclist": {"n_gt": 1399, "n_lifted": 1391, "coverage": 0.9943, "median_err_m": 0.3528, "p90_err_m": 9.8616, "mean_err_m": 3.2487, "along_bias_m": -0.1915, "along_std_m": 0.5685, "across_std_m": 0.0991, "mean_nees": 74.7798},
+      "pedestrian": {"n_gt": 10097, "n_lifted": 10067, "coverage": 0.9970, "median_err_m": 0.2068, "p90_err_m": 5.1471, "mean_err_m": 1.4775, "along_bias_m": -0.1078, "along_std_m": 0.2967, "across_std_m": 0.0804, "mean_nees": 25.3096}
+    },
+    "lidar64_mode_fixed": {
+      "all": {"n_gt": 19722, "n_lifted": 19693, "coverage": 0.9985, "median_err_m": 0.3790, "p90_err_m": 6.3620, "mean_err_m": 2.0104, "along_bias_m": -0.0611, "along_std_m": 0.5306, "across_std_m": 0.1139, "mean_nees": 19.3645},
+      "car": {"n_gt": 8226, "n_lifted": 8197, "coverage": 0.9965, "median_err_m": 0.8121, "p90_err_m": 8.4532, "mean_err_m": 2.8490, "along_bias_m": 0.2296, "along_std_m": 0.9825, "across_std_m": 0.2064, "mean_nees": 6.6272},
+      "car_0-20m": {"n_gt": 2769, "n_lifted": 2766, "coverage": 0.9989, "median_err_m": 0.6539, "p90_err_m": 2.6530, "mean_err_m": 1.2909, "along_bias_m": 0.3483, "along_std_m": 0.6229, "across_std_m": 0.3483, "mean_nees": 0.0000},
+      "car_20-40m": {"n_gt": 4680, "n_lifted": 4667, "coverage": 0.9972, "median_err_m": 0.8519, "p90_err_m": 11.3477, "mean_err_m": 3.3231, "along_bias_m": 0.1087, "along_std_m": 1.1295, "across_std_m": 0.1503, "mean_nees": 0.0000},
+      "car_40-80m": {"n_gt": 777, "n_lifted": 764, "coverage": 0.9833, "median_err_m": 1.2716, "p90_err_m": 23.6291, "mean_err_m": 5.5934, "along_bias_m": 0.0363, "along_std_m": 1.8555, "across_std_m": 0.0996, "mean_nees": 0.0000},
+      "cyclist": {"n_gt": 1399, "n_lifted": 1399, "coverage": 1.0000, "median_err_m": 0.2828, "p90_err_m": 9.8758, "mean_err_m": 3.0079, "along_bias_m": -0.1446, "along_std_m": 0.4373, "across_std_m": 0.0908, "mean_nees": 73.2486},
+      "pedestrian": {"n_gt": 10097, "n_lifted": 10097, "coverage": 1.0000, "median_err_m": 0.1793, "p90_err_m": 3.6423, "mean_err_m": 1.1914, "along_bias_m": -0.0996, "along_std_m": 0.2165, "across_std_m": 0.0743, "mean_nees": 22.2389}
+    },
+    "lidar64_near_extent": {
+      "all": {"n_gt": 19722, "n_lifted": 19631, "coverage": 0.9954, "median_err_m": 0.5907, "p90_err_m": 9.5110, "mean_err_m": 2.8284, "along_bias_m": -0.1038, "along_std_m": 0.9430, "across_std_m": 0.1156, "mean_nees": 22.3756},
+      "car": {"n_gt": 8226, "n_lifted": 8173, "coverage": 0.9936, "median_err_m": 1.5558, "p90_err_m": 12.5003, "mean_err_m": 4.4207, "along_bias_m": 0.0401, "along_std_m": 2.1140, "across_std_m": 0.1829, "mean_nees": 9.8427},
+      "car_0-20m": {"n_gt": 2769, "n_lifted": 2766, "coverage": 0.9989, "median_err_m": 1.0258, "p90_err_m": 4.0555, "mean_err_m": 1.8368, "along_bias_m": 0.4864, "along_std_m": 0.8984, "across_std_m": 0.3905, "mean_nees": 0.0000},
+      "car_20-40m": {"n_gt": 4680, "n_lifted": 4654, "coverage": 0.9944, "median_err_m": 2.7758, "p90_err_m": 15.1706, "mean_err_m": 5.4415, "along_bias_m": -2.5985, "along_std_m": 5.0345, "across_std_m": 0.1207, "mean_nees": 0.0000},
+      "car_40-80m": {"n_gt": 777, "n_lifted": 753, "coverage": 0.9691, "median_err_m": 1.7112, "p90_err_m": 27.1759, "mean_err_m": 7.6026, "along_bias_m": -0.5548, "along_std_m": 3.1834, "across_std_m": 0.0948, "mean_nees": 0.0000},
+      "cyclist": {"n_gt": 1399, "n_lifted": 1391, "coverage": 0.9943, "median_err_m": 0.3528, "p90_err_m": 9.8616, "mean_err_m": 3.2487, "along_bias_m": -0.1915, "along_std_m": 0.5685, "across_std_m": 0.0991, "mean_nees": 74.7798},
+      "pedestrian": {"n_gt": 10097, "n_lifted": 10067, "coverage": 0.9970, "median_err_m": 0.2068, "p90_err_m": 5.1471, "mean_err_m": 1.4775, "along_bias_m": -0.1078, "along_std_m": 0.2967, "across_std_m": 0.0804, "mean_nees": 25.3096}
+    },
+    "lidar64_mode_extent": {
+      "all": {"n_gt": 19722, "n_lifted": 19693, "coverage": 0.9985, "median_err_m": 0.3282, "p90_err_m": 6.2728, "mean_err_m": 1.9863, "along_bias_m": -0.0742, "along_std_m": 0.4672, "across_std_m": 0.1073, "mean_nees": 19.3248},
+      "car": {"n_gt": 8226, "n_lifted": 8197, "coverage": 0.9965, "median_err_m": 0.6495, "p90_err_m": 8.2395, "mean_err_m": 2.7910, "along_bias_m": 0.1205, "along_std_m": 0.8125, "across_std_m": 0.1568, "mean_nees": 6.5319},
+      "car_0-20m": {"n_gt": 2769, "n_lifted": 2766, "coverage": 0.9989, "median_err_m": 0.4899, "p90_err_m": 2.8037, "mean_err_m": 1.2555, "along_bias_m": 0.2742, "along_std_m": 0.5646, "across_std_m": 0.2803, "mean_nees": 0.0000},
+      "car_20-40m": {"n_gt": 4680, "n_lifted": 4667, "coverage": 0.9972, "median_err_m": 0.7047, "p90_err_m": 11.2854, "mean_err_m": 3.2600, "along_bias_m": -0.0209, "along_std_m": 1.0265, "across_std_m": 0.1173, "mean_nees": 0.0000},
+      "car_40-80m": {"n_gt": 777, "n_lifted": 764, "coverage": 0.9833, "median_err_m": 1.1083, "p90_err_m": 23.3521, "mean_err_m": 5.4854, "along_bias_m": -0.2088, "along_std_m": 1.7138, "across_std_m": 0.0907, "mean_nees": 0.0000},
+      "cyclist": {"n_gt": 1399, "n_lifted": 1399, "coverage": 1.0000, "median_err_m": 0.2828, "p90_err_m": 9.8758, "mean_err_m": 3.0079, "along_bias_m": -0.1446, "along_std_m": 0.4373, "across_std_m": 0.0908, "mean_nees": 73.2486},
+      "pedestrian": {"n_gt": 10097, "n_lifted": 10097, "coverage": 1.0000, "median_err_m": 0.1793, "p90_err_m": 3.6423, "mean_err_m": 1.1914, "along_bias_m": -0.0996, "along_std_m": 0.2165, "across_std_m": 0.0743, "mean_nees": 22.2389}
+    }
+  }
+}

@@ -1,0 +1,3 @@
+[TRT] onnx2trt_utils.cpp:374: Your ONNX model has been generated with INT64 weights, while TensorRT does not natively support INT64. Attempting to cast down to INT32.
+[TRT] onnx2trt_utils.cpp:400: One or more weights outside the range of INT32 was clamped
+built engines/rtdetr_r18vd_kitti_kitti_tesla_v100_pcie_16gb_qdq_convmm.engine (int8-qdq) in 202.879 s

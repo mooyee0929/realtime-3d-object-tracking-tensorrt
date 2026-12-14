@@ -1,0 +1,1 @@
+[12/13/2026-14:55:42] [I] GPU Compute Time: min = 3.4043 ms, max = 3.45703 ms, mean = 3.41637 ms, median = 3.41602 ms, percentile(90%) = 3.4209 ms, percentile(95%) = 3.42236 ms, percentile(99%) = 3.43359 ms

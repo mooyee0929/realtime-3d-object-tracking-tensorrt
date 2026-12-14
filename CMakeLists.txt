@@ -37,7 +37,9 @@ add_library(rt3d_core
   cpp/src/postprocess.cpp
   cpp/src/bev_render.cpp
   cpp/src/kitti_io.cpp
-  cpp/src/lidar.cpp)
+  cpp/src/lidar.cpp
+  cpp/src/depth_map.cpp
+  cpp/src/meas_model.cpp)
 target_include_directories(rt3d_core PUBLIC cpp/include third_party)
 target_link_libraries(rt3d_core PUBLIC Eigen3::Eigen Threads::Threads)
 target_compile_options(rt3d_core PRIVATE -Wall -Wextra)
@@ -55,6 +57,8 @@ add_library(rt3d_detect cpp/src/detector_factory.cpp)
 target_link_libraries(rt3d_detect PUBLIC rt3d_core)
 
 if(RT3D_WITH_TRT)
+  enable_language(CUDA)
+  set(RT3D_CUDA_ARCHS "70;80" CACHE STRING "CUDA architectures of the preprocessing kernel (V100, A100)")
   find_package(CUDAToolkit REQUIRED)
   set(TRT_ROOT $ENV{TRT_ROOT} CACHE PATH "TensorRT root")
   find_path(TRT_INCLUDE NvInfer.h HINTS ${TRT_ROOT}/include)
@@ -63,7 +67,11 @@ if(RT3D_WITH_TRT)
   if(NOT TRT_INCLUDE OR NOT TRT_NVINFER OR NOT TRT_ONNXPARSER)
     message(FATAL_ERROR "TensorRT not found (set TRT_ROOT)")
   endif()
-  target_sources(rt3d_detect PRIVATE cpp/src/trt_detector.cpp cpp/src/trt_builder.cpp)
+  target_sources(rt3d_detect PRIVATE cpp/src/trt_detector.cpp cpp/src/trt_builder.cpp
+                 cpp/src/preprocess_gpu.cu)
+  set(RT3D_CUDA_ARCHS "70;80" CACHE STRING "CUDA architectures (V100, A100)")
+  set_target_properties(rt3d_detect PROPERTIES CUDA_ARCHITECTURES "${RT3D_CUDA_ARCHS}")
+  set_target_properties(rt3d_detect PROPERTIES CUDA_ARCHITECTURES "${RT3D_CUDA_ARCHS}")
   target_include_directories(rt3d_detect PUBLIC ${TRT_INCLUDE})
   target_link_libraries(rt3d_detect PUBLIC ${TRT_NVINFER} ${TRT_ONNXPARSER} CUDA::cudart)
   target_compile_definitions(rt3d_detect PUBLIC RT3D_WITH_TRT)
@@ -115,7 +123,9 @@ if(RT3D_BUILD_TESTS)
     cpp/tests/test_image.cpp
     cpp/tests/test_postprocess.cpp
     cpp/tests/test_kitti_io.cpp
-    cpp/tests/test_lidar.cpp)
+    cpp/tests/test_lidar.cpp
+    cpp/tests/test_depth_tracker.cpp
+    cpp/tests/test_meas_model.cpp)
   target_link_libraries(rt3d_tests PRIVATE rt3d_core Catch2::Catch2WithMain)
   include(CTest)
   include(${catch2_SOURCE_DIR}/extras/Catch.cmake)

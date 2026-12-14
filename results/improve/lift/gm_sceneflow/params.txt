@@ -1,0 +1,1 @@
+--lidar-cluster mode --lidar-offset-model extent --lidar-offset-car -0.273 --lidar-offset-ped -0.139 --lidar-std-car 1.475,0.169 --lidar-std-ped 0.234,0.100 --lidar-std-scale 3 --lidar-check-rel 0.15

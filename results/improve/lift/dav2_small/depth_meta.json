@@ -1,0 +1,93 @@
+{
+  "per_seq": {
+    "0000": {
+      "frames": 154,
+      "ms_per_frame": 35.56961341192258
+    },
+    "0001": {
+      "frames": 447,
+      "ms_per_frame": 35.35021484167867
+    },
+    "0002": {
+      "frames": 233,
+      "ms_per_frame": 35.30999652126379
+    },
+    "0003": {
+      "frames": 144,
+      "ms_per_frame": 35.32621671827577
+    },
+    "0004": {
+      "frames": 314,
+      "ms_per_frame": 35.313052266932615
+    },
+    "0005": {
+      "frames": 297,
+      "ms_per_frame": 35.290079574062396
+    },
+    "0006": {
+      "frames": 270,
+      "ms_per_frame": 35.230992875009214
+    },
+    "0007": {
+      "frames": 800,
+      "ms_per_frame": 35.24087809916562
+    },
+    "0008": {
+      "frames": 390,
+      "ms_per_frame": 35.23193396531142
+    },
+    "0009": {
+      "frames": 803,
+      "ms_per_frame": 35.24591540334219
+    },
+    "0010": {
+      "frames": 294,
+      "ms_per_frame": 35.24010404171003
+    },
+    "0011": {
+      "frames": 373,
+      "ms_per_frame": 35.23300264192664
+    },
+    "0012": {
+      "frames": 78,
+      "ms_per_frame": 35.3075478174915
+    },
+    "0013": {
+      "frames": 340,
+      "ms_per_frame": 35.26244234682909
+    },
+    "0014": {
+      "frames": 106,
+      "ms_per_frame": 34.84743420440372
+    },
+    "0015": {
+      "frames": 376,
+      "ms_per_frame": 34.86235379530092
+    },
+    "0016": {
+      "frames": 209,
+      "ms_per_frame": 34.87462155959185
+    },
+    "0017": {
+      "frames": 145,
+      "ms_per_frame": 34.82430492128645
+    },
+    "0018": {
+      "frames": 339,
+      "ms_per_frame": 34.897999135320056
+    },
+    "0019": {
+      "frames": 1059,
+      "ms_per_frame": 34.86476428594716
+    },
+    "0020": {
+      "frames": 837,
+      "ms_per_frame": 34.87830121929829
+    }
+  },
+  "method": "dav2",
+  "weights": null,
+  "hf_model": "depth-anything/Depth-Anything-V2-Metric-Outdoor-Small-hf",
+  "step": 2,
+  "scale_per_m": 100
+}

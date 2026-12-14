@@ -136,11 +136,14 @@ LidarLift lift_box_lidar(const PinholeCamera& cam, const std::vector<ImagePoint>
   const double sw = lp.shrink * (x2 - x1), sh = lp.shrink * (y2 - y1);
   const double u0 = x1 + sw, u1 = x2 - sw, v0 = y1 + sh, v1 = y2 - sh;
   std::vector<Eigen::Vector3d> ego;  // (x forward, y left, z up)
+  std::vector<double> cam_z;
   for (const auto& p : pts) {
     if (p.u < u0 || p.u > u1 || p.v < v0 || p.v > v1) continue;
+    ++res.n_valid_box;
     const Eigen::Vector3d e = camera_to_ego(cam, p.cam);
     if (e.z() < lp.ground_clearance) continue;
     ego.push_back(e);
+    cam_z.push_back(p.cam.z());
   }
   res.n_in_box = static_cast<int>(ego.size());
   if (ego.empty()) return res;
@@ -169,13 +172,26 @@ LidarLift lift_box_lidar(const PinholeCamera& cam, const std::vector<ImagePoint>
   }
   const double window = car ? lp.window_car : lp.window_ped;
   std::vector<Eigen::Vector2d> cluster;
+  std::vector<double> inv_z;
   Eigen::Vector2d sum = Eigen::Vector2d::Zero();
   for (size_t i = 0; i < ego.size(); ++i) {
     if (range[i] < near - 0.5 || range[i] > near + window) continue;
     sum += ego[i].head<2>();
     cluster.push_back(ego[i].head<2>());
+    inv_z.push_back(1.0 / std::max(cam_z[i], 1e-3));
   }
   res.n_cluster = static_cast<int>(cluster.size());
+  if (!inv_z.empty()) {
+    auto median = [](std::vector<double> v) {
+      const size_t k = v.size() / 2;
+      std::nth_element(v.begin(), v.begin() + static_cast<long>(k), v.end());
+      return v[k];
+    };
+    res.inv_z_med = median(inv_z);
+    std::vector<double> dev(inv_z.size());
+    for (size_t i = 0; i < inv_z.size(); ++i) dev[i] = std::abs(inv_z[i] - res.inv_z_med);
+    res.inv_z_mad = median(dev);
+  }
   if (res.n_cluster < lp.min_points) return res;
   const Eigen::Vector2d mean = sum / res.n_cluster;
   const Eigen::Vector2d dir = mean.normalized();
