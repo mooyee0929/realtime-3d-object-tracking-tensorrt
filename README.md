@@ -24,6 +24,14 @@ camera-only positions, and how much of that help survives on sparser 32- and 16-
 
 ## Results at a glance
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/improve_summary_dark.png">
+  <img src="assets/improve_summary.png" width="800"
+       alt="Before and after against the original baseline. V100 FP16 detector latency 8.92 to 3.67 ms. Car HOTA 0.676 to 0.692. Car ID switches 202 to 136. Median car track position error 1.44 to 0.98 m and pedestrian 0.57 to 0.17 m with the opt-in calibrated SGBM stereo fusion.">
+</picture>
+
+<sub>Position errors use the opt-in calibrated stereo fusion ([Improvements §5](#5-calibrated-depth-fusion-as-the-trackers-measurement-noise)), which has more car ID switches (190) than the default tracker. HOTA and ID switches are the default tracker's. All values from `results/improve/`.</sub>
+
 - **TensorRT FP16 keeps accuracy and halves latency.** COCO box AP is 49.5 against 49.6 in
   PyTorch. End-to-end detector latency drops from 12.2 ms (FP32) to 8.0 ms on a V100, and from
   116 ms with ONNX Runtime on 8 CPU threads.
@@ -188,7 +196,11 @@ tracking quality, latency and INT8. Each change is measured against that baselin
 - Pipelines:
   - `slurm/improve_*.sbatch` and `scripts/improve_{lift,deploy}.sh`;
   - `scripts/tune_tracker.py`;
-  - `scripts/tracker_ablation.py`.
+  - `scripts/tracker_ablation.py`;
+  - `scripts/meas_model_eval.py` and `scripts/meas_model_calibration.py` (section 5).
+- Charts added with section 5 and the summary panel: `scripts/make_meas_model_figures.py`. The
+  section 5 clip: `scripts/make_demo.py --no-scan` on the two runs in
+  `results/improve/meas_model_tracks/`.
 
 | Area | Metric | Before | After | Change |
 |---|---|---|---|---|
@@ -368,6 +380,12 @@ Parity of the graph path against the host path (FP16, 200 frames):
 
 ### 4. INT8
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/improve_int8_dark.png">
+  <img src="assets/improve_int8.png" width="760"
+       alt="KITTI detection AP against CUDA-graph p50 latency per engine. A100 implicit INT8, 84 of 103 layers in INT8, is the fastest at 2.13 ms with AP 0.393. V100 explicit Q/DQ runs 121 of 203 layers in INT8 but is slower than V100 FP16 (5.97 vs 3.67 ms). Quantizing MatMuls drops AP to 0.337 on both GPUs.">
+</picture>
+
 | GPU | engine | layers in INT8 | CUDA-graph p50 (ms) | AP | car HOTA |
 |---|---|---|---|---|---|
 | V100 | FP16 | 0 of 125 | 3.67 | 0.395 | 0.684 |
@@ -424,6 +442,16 @@ killed. F2cal was found after the validation results were known, in a single con
 - **Into the filter.** The result is the Kalman measurement and its noise. The old fixed stereo
   noise (1.4 m along the ray) and the plain pick-one rule are no longer used.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/improve_calibration_dark.png">
+  <img src="assets/improve_calibration.png" width="760"
+       alt="Share of labelled positions inside the 90% measurement ellipse by range, SGBM, held-out sequences. Late fusion as on main covers only 0.55 to 0.78 of cars. The maximum-likelihood range model covers 0.78 to 0.94, and with the conformal scale 0.86 to 0.87 for cars and 0.90 to 0.91 for pedestrians.">
+</picture>
+
+- **Calibration on held-out sequences** (`scripts/meas_model_calibration.py`): with the noise of
+  main, only 55% of car labels within 20 m fall inside the nominal 90% ellipse. The calibrated
+  model is close to 90% at every range: cars 0.86–0.87, pedestrians 0.90–0.91.
+
 **Protocol** (`scripts/meas_model_eval.py`, `results/improve/meas_model.json`):
 - All 11 validation sequences, TensorRT FP16 detections. Paired bootstrap over sequences, 1000
   resamples.
@@ -463,6 +491,12 @@ Change against **(b)**, with 95% bootstrap intervals:
 | GMStereo (SF), LOSO | +0.040 [−0.016, +0.120] | −0.001 [−0.012, +0.013] | −4 [−27, +26] | −0.43 [−0.82, −0.09] | −0.013 [−0.023, +0.011] | +0.116 [+0.076, +0.213] |
 | GMStereo (SF), train fit | +0.053 [−0.000, +0.128] | +0.007 [−0.000, +0.015] | −30 [−71, −2] | −0.47 [−0.82, −0.16] | −0.005 [−0.015, +0.005] | +0.115 [+0.097, +0.192] |
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/improve_meas_model_dark.png">
+  <img src="assets/improve_meas_model.png" width="760"
+       alt="Change against the PR 4 tracker with 95 percent bootstrap intervals. The calibrated SGBM fusion raises car BEV-HOTA by 0.061 with an interval just above zero and pedestrian BEV-HOTA by 0.124. 2-D HOTA changes are within noise. Car ID switches rise by 54. GMStereo Scene Flow raises car BEV-HOTA by 0.040 with an interval that includes zero.">
+</picture>
+
 Against **(a)**, SGBM with LOSO gives car BEV-HOTA +0.077 [+0.021, +0.158] and pedestrian HOTA
 +0.009 [+0.005, +0.026]. Car HOTA is +0.011 [−0.010, +0.045].
 
@@ -486,6 +520,26 @@ and do not lower pedestrian HOTA beyond its interval.
   - This explanation is a hypothesis; it was not tested.
   - The train-fit numbers use no validation data. They are the stronger result, but the method
     was still chosen after seeing the pilot's validation results.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/improve_bev_tracks_dark.png">
+  <img src="assets/improve_bev_tracks.png" width="760"
+       alt="World-frame trajectories over 9 seconds of validation sequence 0001. Labelled trajectories in grey, default tracker tracks in orange (top) and calibrated-fusion tracks in blue (bottom), with the ego path dashed.">
+</picture>
+
+<p align="center">
+  <img src="assets/meas_model_kitti_0001.webp" width="800"
+       alt="KITTI validation sequence 0001, frames 255 to 344: camera image with the calibrated-fusion tracks, and two bird's-eye views comparing the default tracker and the calibrated SGBM fusion against the labelled objects">
+</p>
+<p align="center"><sub>
+Same sequence and frames as the hero clip (<a href="assets/meas_model_kitti_0001.mp4">MP4</a>).
+Left: the default tracker (height prior). Right: <code>--meas-model</code> with SGBM stereo,
+leave-one-sequence-out fit. Rings are labelled objects. The image shows the right-hand run's boxes.
+</sub></p>
+
+- **Sequence 0001 is not a favourable pick.** It is the hero-clip sequence, chosen before this
+  experiment. Its car error goes from 1.18 to 0.99 m. Across the 11 sequences the change ranges
+  from worse (0006: 1.05 → 1.48 m; 0008: 1.48 → 1.92 m) to much better (0010: 1.51 → 0.27 m).
+  Per-sequence values: `results/improve/meas_model_calibration.json`.
 - **What is post hoc:**
   - The method (range covariance, product of Gaussians, conformal scaling) and its single
     configuration were chosen after the pilot's validation results were known.

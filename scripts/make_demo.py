@@ -130,7 +130,7 @@ def draw_bev(title: str, color: str, scan, gt, tracks, trails, w: int) -> Image.
     return img
 
 
-def legend_strip(w: int, colors: list[str]) -> Image.Image:
+def legend_strip(w: int, colors: list[str], scan: bool = True) -> Image.Image:
     img = Image.new("RGB", (w, 26), SURFACE)
     d = ImageDraw.Draw(img)
     f = font(12)
@@ -138,11 +138,12 @@ def legend_strip(w: int, colors: list[str]) -> Image.Image:
     d.ellipse([x, 8, x + 12, 20], outline=INK, width=2)
     d.text((x + 18, 6), "labelled object (KITTI ground truth)", fill=INK_2, font=f)
     x += 270
-    for dx in range(0, 18, 3):
-        d.point((x + dx, 14), fill=LIDAR)
-        d.point((x + dx + 1, 12), fill=LIDAR)
-    d.text((x + 24, 6), "LiDAR points 0.25–2.6 m above the road", fill=INK_2, font=f)
-    x += 290
+    if scan:
+        for dx in range(0, 18, 3):
+            d.point((x + dx, 14), fill=LIDAR)
+            d.point((x + dx + 1, 12), fill=LIDAR)
+        d.text((x + 24, 6), "LiDAR points 0.25–2.6 m above the road", fill=INK_2, font=f)
+        x += 290
     d.polygon([(x + 6, 6), (x, 20), (x + 12, 20)], fill=INK)
     d.text((x + 18, 6), "ego car", fill=INK_2, font=f)
     x += 80
@@ -163,6 +164,9 @@ def main() -> None:
     ap.add_argument("--stereo", help="optional third run (camera-only stereo-depth lift), drawn "
                     "between the two; its boxes are then the ones drawn on the image")
     ap.add_argument("--stereo-title", default="Camera only: stereo depth")
+    ap.add_argument("--camera-title", default="Camera only: height-prior lift")
+    ap.add_argument("--fusion-title", default="Camera + LiDAR late fusion")
+    ap.add_argument("--no-scan", action="store_true", help="do not draw the LiDAR points")
     ap.add_argument("--out-dir", required=True, help="one PNG per frame (input for an MP4)")
     ap.add_argument("--webp", help="also write an animated WebP of all frames")
     ap.add_argument("--webp-width", type=int, default=800)
@@ -178,10 +182,10 @@ def main() -> None:
     for o in parse_tracking_labels(tr / "label_02" / f"{a.seq}.txt"):
         if o.type in CLASSES:
             labels[o.frame].append((o.location[0], o.location[2]))
-    runs = [("Camera only: height-prior lift", CAMERA_COLOR, read_tracks(Path(a.camera)))]
+    runs = [(a.camera_title, CAMERA_COLOR, read_tracks(Path(a.camera)))]
     if a.stereo:
         runs.append((a.stereo_title, STEREO_COLOR, read_tracks(Path(a.stereo))))
-    runs.append(("Camera + LiDAR late fusion", FUSION_COLOR, read_tracks(Path(a.fusion))))
+    runs.append((a.fusion_title, FUSION_COLOR, read_tracks(Path(a.fusion))))
     box_tracks = runs[1][2] if a.stereo else runs[-1][2]
     trails_all = [defaultdict(lambda: deque(maxlen=10)) for _ in runs]
     out = Path(a.out_dir)
@@ -230,7 +234,7 @@ def main() -> None:
         hd.text((260, 7), "RT-DETR R18 in TensorRT FP16 -> 3-D lifting -> EKF tracker (C++)",
                 fill=INK_2, font=font(13))
 
-        scan = load_scan(tr / "velodyne" / a.seq / f"{fr:06d}.bin", T)
+        scan = None if a.no_scan else load_scan(tr / "velodyne" / a.seq / f"{fr:06d}.bin", T)
         bevs = []
         for (title, color, tracks), trails in zip(runs, trails_all):
             cur = [(t[0], t[6], t[7]) for t in tracks.get(fr, [])]
@@ -252,7 +256,7 @@ def main() -> None:
             if k:
                 ImageDraw.Draw(canvas).line([(k * pw, y + 4), (k * pw, y + BEV_H - 4)], fill=GRID, width=1)
         y += BEV_H
-        canvas.paste(legend_strip(WIDTH, [c for _, c, _ in runs]), (0, y + 2))
+        canvas.paste(legend_strip(WIDTH, [c for _, c, _ in runs], not a.no_scan), (0, y + 2))
         canvas.save(out / f"{i:04d}.png")
         if a.poster and fr == a.poster_frame:
             bev_top = header.height + im.height
