@@ -22,6 +22,9 @@ WORKDIR /work
 COPY pyproject.toml ./
 COPY src ./src
 # Python side (export, parity, evaluation). PyTorch's CUDA wheels bring their own CUDA runtime.
+# The base image's pip (23.1) rejects wheels on the PyTorch index whose metadata names are not
+# normalized ("inconsistent Name"), so upgrade it first.
+RUN pip install --no-cache-dir --upgrade pip
 RUN pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cu126 && \
     pip install --no-cache-dir -e .[dev]
 
