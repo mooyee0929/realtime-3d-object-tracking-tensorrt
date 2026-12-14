@@ -238,7 +238,7 @@ def chart_tracking(t, trk, out):
 
 def chart_latency(t, dep, out):
     modes = [("host", "host resize (before)"), ("device", "CUDA resize"), ("graph", "CUDA resize + graph")]
-    names = {"fp16": "FP16", "int8": "INT8 implicit", "qdq_conv": "INT8 Q/DQ (Conv)"}
+    names = {"fp16": "FP16", "int8": "INT8 implicit", "qdq_conv": "INT8 Q/DQ"}
     items = []  # (y, label, value, slot) with a header line per GPU
     y = 0.0
     heads = []
@@ -277,7 +277,7 @@ def chart_latency(t, dep, out):
                         for s, lab in ((0, "FP16 engine"), (1, "INT8 engine"))], y=1 - 0.5 / h, ncol=2)
     fig.text(0.01, 1 - 0.12 / h, "Detector latency: host vs device preprocessing", ha="left", va="top",
              fontsize=13, fontweight="bold", color=t["ink"])
-    fig.subplots_adjust(left=0.3, right=0.98, top=1 - 0.95 / h, bottom=0.55 / h)
+    fig.subplots_adjust(left=0.335, right=0.98, top=1 - 0.95 / h, bottom=0.55 / h)
     fig.savefig(out, facecolor=t["surface"])
     plt.close(fig)
 

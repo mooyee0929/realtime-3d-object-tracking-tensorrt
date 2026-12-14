@@ -195,6 +195,7 @@ tracking quality, latency and INT8. Each change is measured against that baselin
 | Latency, V100 FP16 | end-to-end p50 / p99 | 8.92 / 9.44 ms | **3.67 / 4.22 ms** | 2.4× faster |
 | Throughput, V100 FP16 | frames/s, 1 stream → 3 streams | 111 | **266 → 440** | 2.4× → 4.0× |
 | INT8, A100 MIG 3g.40gb | layers in INT8 / CUDA-graph p50 | FP16: 0 of 103 / 2.50 ms | **84 of 103 / 2.13 ms** | −15%, −0.002 AP |
+| INT8, explicit Q/DQ, V100 | layers in INT8 / CUDA-graph p50 | 0–5 of ~130 / 3.67 ms | 121 of 203 / 5.97 ms | INT8 forced, but 63% slower (no INT8 tensor cores), −0.007 AP |
 
 ### 1. Camera-only 3-D localisation: stereo and monocular depth
 
@@ -331,7 +332,7 @@ Engine numerics do not change, and RT-DETR has no NMS, so the EfficientNMS plugi
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/improve_latency_dark.png">
   <img src="assets/improve_latency.png" width="760"
-       alt="Detector latency per frame. V100 FP16: host path 8.92 ms, CUDA resize 4.02 ms, CUDA resize plus graph 3.67 ms. A100 MIG FP16: 6.75, 2.92, 2.50 ms; A100 INT8 with graph 2.13 ms.">
+       alt="Detector latency per frame. V100 FP16: host path 8.92 ms, CUDA resize 4.02 ms, CUDA resize plus graph 3.67 ms; implicit INT8 3.67 ms; explicit Q/DQ INT8 5.97 ms. A100 MIG FP16: 6.75, 2.92, 2.50 ms; implicit INT8 2.13 ms; Q/DQ INT8 3.51 ms.">
 </picture>
 
 | GPU, engine | path | p50 (ms) | p99 (ms) | frames/s, 1 stream | frames/s, 3 streams |
@@ -362,14 +363,31 @@ Parity of the graph path against the host path (FP16, 200 frames):
 |---|---|---|---|---|---|
 | V100 | FP16 | 0 of 125 | 3.67 | 0.395 | 0.684 |
 | V100 | INT8, implicit (calibrated) | 0 of 131 | 3.67 | 0.395 | 0.684 |
-QDQ_ROWS
+| V100 | INT8, explicit Q/DQ on Conv | 121 of 203 | 5.97 | 0.388 | 0.679 |
+| V100 | INT8, explicit Q/DQ on Conv + MatMul | 123 of 201 | 5.96 | 0.337 | 0.561 |
 | A100 MIG 3g.40gb | FP16 | 0 of 103 | 2.50 | 0.395 | 0.684 |
 | A100 MIG 3g.40gb | INT8, implicit (calibrated) | **84 of 103** | **2.13** | 0.393 | 0.676 |
+| A100 MIG 3g.40gb | INT8, explicit Q/DQ on Conv | 108 of 196 | 3.51 | 0.388 | 0.665 |
+| A100 MIG 3g.40gb | INT8, explicit Q/DQ on Conv + MatMul | 110 of 198 | 3.51 | 0.337 | 0.579 |
 
 - **V100 (Volta, sm70) has no INT8 tensor cores.** Only FP16 has tensor-core support there. With
   the choice left to TensorRT, it keeps FP16 almost everywhere: this rebuild has 0 INT8 layers,
   and the original study had 5 of 140.
-- **Explicit Q/DQ quantization** forces the choice instead. QDQ_TEXT
+- **Explicit Q/DQ quantization** forces the choice instead. The model was quantized with ONNX Runtime (`rt3d.quantize_qdq`): symmetric, per-channel weights,
+  percentile-99.99 calibration on 200 KITTI training frames.
+  - **On the V100** this does what was asked: 121 of 203 layers run in INT8, instead of 0–5 of
+    about 130. It is also 63% slower than FP16 (5.97 vs 3.67 ms), because Volta executes INT8
+    without tensor cores. It costs 0.007 AP.
+  - **Quantizing the transformer's MatMuls too** costs 0.058 AP and 0.12 car HOTA. The decoder's
+    attention does not tolerate per-tensor INT8 activations with post-training calibration.
+  - **On the A100 the Q/DQ engine is still slower than FP16** (3.51 vs 2.50 ms). The Q/DQ graph
+    keeps about twice as many layers, as reformat and quantize nodes between them, while
+    TensorRT's own calibrated INT8 engine fuses them.
+  - **Build compatibility:** TensorRT 8.6 builds only a Q/DQ layout without ONNX Runtime's graph
+    fusions, with float weights and a dedicated Q/DQ pair per consumer (`--recipe trt`; see
+    `results/improve/deploy/qdq_probe_*.txt`).
+  - **Calibration memory:** ONNX Runtime's histogram calibration kept every activation of all 200
+    frames and was killed at 24 GB. Streaming the histograms 4 frames at a time peaks at 2.8 GB.
 - **A100 (Ampere) has INT8 tensor cores.** The same implicit INT8 engine there runs 84 of 103
   layers in INT8 and is 15% faster than FP16 (2.13 vs 2.50 ms). It costs 0.002 AP and 0.008 car
   HOTA.
