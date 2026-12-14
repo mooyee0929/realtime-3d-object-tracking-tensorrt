@@ -1,24 +1,9 @@
 [TRT] onnx2trt_utils.cpp:374: Your ONNX model has been generated with INT64 weights, while TensorRT does not natively support INT64. Attempting to cast down to INT32.
 [TRT] onnx2trt_utils.cpp:400: One or more weights outside the range of INT32 was clamped
-[TRT] ConvAddFusion_Add_B_onnx::Add_3640_DequantizeLinear: only activation types allowed as input to this layer.
-[TRT] ModelImporter.cpp:771: While parsing node number 0 [DequantizeLinear -> "ConvAddFusion_Add_B_onnx::Add_3640"]:
-[TRT] ModelImporter.cpp:772: --- Begin node ---
-[TRT] ModelImporter.cpp:773: input: "ConvAddFusion_Add_B_onnx::Add_3640_quantized"
-input: "ConvAddFusion_Add_B_onnx::Add_3640_quantized_scale"
-input: "ConvAddFusion_Add_B_onnx::Add_3640_quantized_zero_point"
-output: "ConvAddFusion_Add_B_onnx::Add_3640"
-name: "ConvAddFusion_Add_B_onnx::Add_3640_DequantizeLinear"
-op_type: "DequantizeLinear"
-attribute {
-  name: "axis"
-  i: 0
-  type: INT
-}
-
-[TRT] ModelImporter.cpp:774: --- End node ---
-[TRT] ModelImporter.cpp:777: ERROR: ModelImporter.cpp:195 In function parseGraph:
-[6] Invalid Node - ConvAddFusion_Add_B_onnx::Add_3640_DequantizeLinear
-ConvAddFusion_Add_B_onnx::Add_3640_DequantizeLinear: only activation types allowed as input to this layer.
-Invalid Node - ConvAddFusion_Add_B_onnx::Add_3640_DequantizeLinear
-ConvAddFusion_Add_B_onnx::Add_3640_DequantizeLinear: only activation types allowed as input to this layer.
-error: ONNX parse failed: engines/rtdetr_r18vd_kitti_qdq_conv.onnx
+[TRT] TensorRT encountered issues when converting weights between types and that could affect accuracy.
+[TRT] If this is not the desired behavior, please modify the weights or retrain with regularization to adjust the magnitude of the weights.
+[TRT] Check verbose logs for the list of affected weights.
+[TRT] - 41 weights are affected by this issue: Detected subnormal FP16 values.
+[TRT] - 2 weights are affected by this issue: Detected values less than smallest positive FP16 subnormal value and converted them to the FP16 minimum subnormalized value.
+[TRT] - 4 weights are affected by this issue: Detected finite FP32 values which would overflow in FP16 and converted them to the closest finite FP16 value.
+built engines/rtdetr_r18vd_kitti_kitti_tesla_v100_pcie_16gb_qdq_conv.engine (int8-qdq) in 206.695 s

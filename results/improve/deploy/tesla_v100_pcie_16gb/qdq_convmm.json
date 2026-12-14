@@ -8,9 +8,10 @@
   "method": "percentile",
   "percentile": 99.99,
   "calib_frames": 200,
-  "quantize_nodes": 141,
+  "quantize_nodes": 408,
   "providers": [
     "CPUExecutionProvider"
   ],
-  "seconds": 856.7
+  "recipe": "trt",
+  "seconds": 947.5
 }

@@ -1,0 +1,24 @@
+{
+  "label": "Tesla V100-PCIE-16GB / TRT qdq_conv / host",
+  "backend": "tensorrt",
+  "model": "engines/rtdetr_r18vd_kitti_kitti_tesla_v100_pcie_16gb_qdq_conv.engine",
+  "input": [384, 1280],
+  "warmup": 100,
+  "iters": 1000,
+  "threads": 0,
+  "latency_ms": {
+    "preprocess": {"mean": 4.2916, "p50": 4.1627, "p90": 4.5483, "p99": 4.6763, "min": 4.0186, "max": 6.5031},
+    "infer": {"mean": 7.3085, "p50": 7.3026, "p90": 7.3339, "p99": 7.3705, "min": 7.1643, "max": 9.2726},
+    "h2d": {"mean": 0.4905, "p50": 0.4903, "p90": 0.4907, "p99": 0.4940, "min": 0.4891, "max": 0.5150},
+    "compute": {"mean": 6.3115, "p50": 6.3120, "p90": 6.3414, "p99": 6.3657, "min": 6.1611, "max": 6.3822},
+    "d2h": {"mean": 0.0086, "p50": 0.0085, "p90": 0.0116, "p99": 0.0129, "min": 0.0041, "max": 0.0138},
+    "postprocess": {"mean": 0.0035, "p50": 0.0038, "p90": 0.0044, "p99": 0.0049, "min": 0.0018, "max": 0.0133},
+    "end_to_end": {"mean": 11.6036, "p50": 11.4773, "p90": 11.8751, "p99": 12.0129, "min": 11.2911, "max": 15.0622}
+  },
+  "device_preprocess": false,
+  "cuda_graph": false,
+  "concurrent": null,
+  "throughput_fps": 86.1801,
+  "device_memory_mb": 124,
+  "host_rss_delta_mb": 182.262
+}
