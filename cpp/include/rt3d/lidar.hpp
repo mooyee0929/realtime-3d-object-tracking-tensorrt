@@ -83,6 +83,10 @@ struct LidarLiftParams {
 struct LidarLift {
   int n_in_box = 0;     // points inside the shrunk box above the ground
   int n_cluster = 0;    // points in the near-surface cluster
+  int n_valid_box = 0;  // points inside the shrunk box before the ground filter
+  // Robust statistics of 1/z (camera depth) over the clustered points, for disparity-based
+  // uncertainty (disparity = f b / z): median and median absolute deviation [1/m].
+  double inv_z_med = 0.0, inv_z_mad = 0.0;
   std::optional<LiftedPoint> lifted;  // set when n_cluster >= min_points
 };
 

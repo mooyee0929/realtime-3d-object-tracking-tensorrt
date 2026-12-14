@@ -38,7 +38,8 @@ add_library(rt3d_core
   cpp/src/bev_render.cpp
   cpp/src/kitti_io.cpp
   cpp/src/lidar.cpp
-  cpp/src/depth_map.cpp)
+  cpp/src/depth_map.cpp
+  cpp/src/meas_model.cpp)
 target_include_directories(rt3d_core PUBLIC cpp/include third_party)
 target_link_libraries(rt3d_core PUBLIC Eigen3::Eigen Threads::Threads)
 target_compile_options(rt3d_core PRIVATE -Wall -Wextra)
@@ -123,7 +124,8 @@ if(RT3D_BUILD_TESTS)
     cpp/tests/test_postprocess.cpp
     cpp/tests/test_kitti_io.cpp
     cpp/tests/test_lidar.cpp
-    cpp/tests/test_depth_tracker.cpp)
+    cpp/tests/test_depth_tracker.cpp
+    cpp/tests/test_meas_model.cpp)
   target_link_libraries(rt3d_tests PRIVATE rt3d_core Catch2::Catch2WithMain)
   include(CTest)
   include(${catch2_SOURCE_DIR}/extras/Catch.cmake)
