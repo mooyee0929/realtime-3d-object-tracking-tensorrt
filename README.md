@@ -596,14 +596,41 @@ sbatch -A <account> -p gpu slurm/improve_deploy.sbatch   # latency, graphs, INT8
 python scripts/make_improve_figures.py               # Improvements charts + results/improve/summary.json
 ```
 
+### Continuous integration
+
+`.github/workflows/ci.yml` needs no GPU, TensorRT or KITTI data:
+
+- **Ubuntu:** C++ build with the ONNX Runtime backend, linked against the official ONNX Runtime
+  1.32.0 CPU release, and the C++ unit tests.
+- **macOS (arm64):** the same build against the official `onnxruntime-osx-arm64` release, which
+  includes the CoreML EP, then `ort_ep_parity`. It runs one ONNX model through the C++ backend on
+  the CPU EP and on the CoreML EP (MLProgram) with identical inputs: one synthetic image through
+  the C++ preprocessing and seven random tensors. CPU fallback is disabled, so every node must run
+  on CoreML.
+  - **Pass rule:** every logit and box value satisfies |CoreML − CPU| ≤ atol + rtol·|CPU|.
+    atol = rtol = 1e-4 with CPU-only compute units, and 1e-2 with all compute units, because the
+    GPU and Neural Engine may compute in FP16.
+  - **Model:** not the trained detector. `scripts/make_tiny_detector_onnx.py` generates a
+    41k-parameter network with RT-DETR's interface: conv stem, residual block, cross-attention
+    from 50 queries, 8-class and box heads, 128×128 input. Its weights are seeded random.
+  - The largest differences measured in CI are 7e-7 on logits and 2e-7 on boxes.
+- `.github/workflows/docker.yml` builds the Docker image without a GPU (see Limitations).
+
+To run the detector on CoreML on a Mac, build with `-DORT_LIB=<onnxruntime-osx-arm64>/lib/libonnxruntime.1.32.0.dylib`
+and pass `--backend onnx --ep coreml --model <model.onnx>` to `track` or `bench_detector`.
+
 `data/README.md` lists every download and its license; KITTI needs registration and is not
 downloaded by any script. The `Makefile` targets submit Slurm jobs on U-M Great Lakes, and
 `make bench-local` runs the same pipelines on any machine with an NVIDIA GPU.
 
 ## Limitations
 
-- **CoreML not done.** The plan's Apple-silicon run (ONNX Runtime CoreML EP) needs a Mac, so the
-  numbers cover CPU and one GPU (V100) only.
+- **CoreML: parity only, no detector numbers.** The ONNX Runtime backend runs on the CoreML EP
+  (`--ep coreml`), and CI checks it against the CPU EP on an Apple-silicon runner. That test uses
+  a small generated model (see [Continuous integration](#continuous-integration)), not RT-DETR
+  R18, whose ONNX file is not in the repository. The accuracy and latency tables cover CPU and
+  NVIDIA GPUs only. The runner is a virtual machine: with all compute units allowed, CoreML gave
+  the same outputs as with CPU only, so its GPU and Neural Engine paths are probably untested.
 - **Clean stereo improves car tracks only with the calibrated fusion of section 5, and that
   result is weak.** It was found post hoc in a pilot. With leave-one-sequence-out fitting, its
   car BEV-HOTA gain over the retuned tracker is barely significant for SGBM (CI lower bound
@@ -619,7 +646,10 @@ downloaded by any script. The `Makefile` targets submit Slurm jobs on U-M Great 
   measured on one A100 MIG slice only. QAT was not tried.
 - **Tracker tuning used the validation sequences**, with leave-one-sequence-out selection, since
   the detector's detections on its own training sequences are near-perfect.
-- **The Dockerfile has not been built or tested**; the cluster used has no Docker.
+- **Docker is build-tested only.** GitHub Actions builds the image (`.github/workflows/docker.yml`;
+  the cluster used has no Docker). The build compiles the TensorRT and ONNX Runtime backends and
+  runs the C++ unit tests, and a smoke step runs CPU-only binaries in the image. The runners have
+  no GPU, so TensorRT and CUDA have not been run inside the image.
 - **Single runs.** The fine-tune is one run, with no seeds. The tracking ablations in
   [Improvements](#improvements) carry 95% bootstrap intervals over sequences. The latency numbers
   are means of 3 runs.

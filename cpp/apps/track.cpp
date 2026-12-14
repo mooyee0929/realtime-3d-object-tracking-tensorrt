@@ -38,6 +38,7 @@ namespace {
 struct Args {
   std::string video, images, image_list, calib, oxts, backend = "trt", model, out, out_dir, kitti_out,
       dets_out;
+  std::string ep = "cpu";  // ONNX Runtime execution provider: cpu | coreml
   double dets_thr = 0.1;  // detections written to --dets-out (tracking still uses score_thr)
   std::string label_map = "coco";  // coco (pretrained) | kitti (fine-tuned 3-class model)
   std::string motion = "cv";
@@ -96,6 +97,7 @@ std::vector<std::string> list_images(const std::string& dir) {
 
 void usage() {
   std::cerr << "usage: track run (--video F | --images DIR | --image-list F) --backend {onnx,trt} --model M\n"
+               "       [--ep cpu|coreml]  (ONNX Runtime execution provider, --backend onnx)\n"
                "       (--image-list: one path or <archive.zip>::<member> per line, in frame order)\n"
                "       [--calib KITTI_CALIB] [--oxts KITTI_OXTS] [--fps 10] [--out demo.mp4 |\n"
                "       --out-dir DIR] [--label-map coco|kitti] [--motion cv|ctrv] [--realtime]\n"
@@ -126,6 +128,7 @@ int main(int argc, char** argv) {
     else if (k == "--oxts") a.oxts = next();
     else if (k == "--backend") a.backend = next();
     else if (k == "--model") a.model = next();
+    else if (k == "--ep") a.ep = next();
     else if (k == "--out") a.out = next();
     else if (k == "--out-dir") a.out_dir = next();
     else if (k == "--kitti-out") a.kitti_out = next();
@@ -161,7 +164,7 @@ int main(int argc, char** argv) {
     std::vector<Pose2> poses;
     if (!a.oxts.empty()) poses = read_oxts_poses(a.oxts);
 
-    auto det = make_detector(a.backend, a.model, a.threads);
+    auto det = make_detector(a.backend, a.model, a.threads, a.ep);
     std::cerr << "backend " << det->name() << "\n";
     if (a.device_pre && !det->has_device_preprocess())
       throw std::runtime_error(det->name() + " has no device preprocessing");

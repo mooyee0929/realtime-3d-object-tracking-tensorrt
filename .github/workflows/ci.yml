@@ -1,0 +1,115 @@
+# Build and test without a GPU, TensorRT or KITTI data.
+#   linux: core + ONNX Runtime backend (official CPU release), C++ unit tests, ORT smoke run.
+#   macos (arm64): the same build against the official onnxruntime-osx-arm64 release, then the
+#     CoreML EP vs CPU EP parity test on a small generated RT-DETR-shaped model
+#     (scripts/make_tiny_detector_onnx.py; the real detector ONNX is not in the repository).
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  ORT_VERSION: "1.32.0"  # must match the headers vendored in third_party/onnxruntime
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencies
+        run: sudo apt-get update && sudo apt-get install -y libeigen3-dev
+
+      - name: ONNX Runtime (official release)
+        run: |
+          f=onnxruntime-linux-x64-${ORT_VERSION}.tgz
+          curl -sSfL -o "$RUNNER_TEMP/$f" \
+            "https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VERSION}/$f"
+          echo "bb169b7e374731730d2ae406fb39de7be4b315f413a9132efe896261c31bb503  $RUNNER_TEMP/$f" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP"
+          echo "ORT_LIB=$RUNNER_TEMP/onnxruntime-linux-x64-${ORT_VERSION}/lib/libonnxruntime.so.${ORT_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DRT3D_WITH_ORT=ON -DORT_LIB="$ORT_LIB"
+          cmake --build build -j4
+
+      - name: Unit tests
+        run: cd build && ctest --output-on-failure -j4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: ONNX Runtime C++ path on a generated model (CPU EP, run twice, bit-identical)
+        run: |
+          pip install onnx numpy
+          python scripts/make_tiny_detector_onnx.py --out build/tiny_detector.onnx
+          ./build/ort_ep_parity --model build/tiny_detector.onnx --ep cpu --allow-cpu-fallback \
+            --atol 0 --rtol 0
+          ./build/track 2>&1 | grep -q -- "--ep cpu|coreml"
+
+  macos-coreml:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencies
+        run: brew install eigen
+
+      - name: ONNX Runtime (official release, includes the CoreML EP)
+        run: |
+          f=onnxruntime-osx-arm64-${ORT_VERSION}.tgz
+          curl -sSfL -o "$RUNNER_TEMP/$f" \
+            "https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VERSION}/$f"
+          echo "8ddca23f532b9d4fbb279ba9b08dab6c0ac94fdc9aec2eb44a1db7049216c043  $RUNNER_TEMP/$f" | shasum -a 256 -c -
+          tar xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP"
+          echo "ORT_LIB=$RUNNER_TEMP/onnxruntime-osx-arm64-${ORT_VERSION}/lib/libonnxruntime.${ORT_VERSION}.dylib" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: |
+          uname -m && sw_vers
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DRT3D_WITH_ORT=ON -DORT_LIB="$ORT_LIB"
+          cmake --build build -j3
+
+      - name: Unit tests
+        run: cd build && ctest --output-on-failure -j3
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Generate the parity model
+        run: |
+          pip install onnx numpy
+          python scripts/make_tiny_detector_onnx.py --out build/tiny_detector.onnx
+
+      # Every node must run on the CoreML EP (CPU fallback disabled), otherwise the test fails.
+      # CPUOnly keeps CoreML in FP32: tight tolerance. ALL lets CoreML pick GPU / Neural Engine,
+      # which may compute in FP16: looser tolerance.
+      - name: CoreML EP vs CPU EP parity (MLProgram, CPUOnly, atol = rtol = 1e-4)
+        run: |
+          ./build/ort_ep_parity --model build/tiny_detector.onnx --ep coreml --format MLProgram \
+            --units CPUOnly --atol 1e-4 --rtol 1e-4 --json build/parity_coreml_cpuonly.json
+
+      - name: CoreML EP vs CPU EP parity (MLProgram, ALL, atol = rtol = 1e-2)
+        run: |
+          ./build/ort_ep_parity --model build/tiny_detector.onnx --ep coreml --format MLProgram \
+            --units ALL --atol 1e-2 --rtol 1e-2 --json build/parity_coreml_all.json
+
+      - name: Summary
+        if: always()
+        run: |
+          { echo '### CoreML EP vs CPU EP parity'; echo '```json';
+            cat build/parity_coreml_*.json 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coreml-parity
+          path: build/parity_coreml_*.json
+          if-no-files-found: ignore

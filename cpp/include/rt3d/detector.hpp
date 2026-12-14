@@ -50,10 +50,29 @@ class Detector {
   int in_w_ = 640, in_h_ = 640, queries_ = 300, classes_ = 80;
 };
 
+// ONNX Runtime session options.
+struct OrtOptions {
+  int threads = 0;          // intra-op threads of the CPU EP (0: ORT default)
+  std::string ep = "cpu";   // execution provider: cpu | coreml (Apple; needs an ORT build with it)
+  // CoreML EP: model format (MLProgram | NeuralNetwork) and compute units
+  // (ALL | CPUOnly | CPUAndGPU | CPUAndNeuralEngine).
+  std::string coreml_format = "MLProgram";
+  std::string coreml_units = "ALL";
+  // Fail at session creation if any node would fall back to the CPU EP (parity tests use this
+  // to make sure the requested EP really runs the whole graph).
+  bool no_cpu_fallback = false;
+};
+
 // Factories; each throws std::runtime_error when the backend was not compiled in.
 std::unique_ptr<Detector> make_trt_detector(const std::string& engine_path);
-std::unique_ptr<Detector> make_ort_detector(const std::string& onnx_path, int threads);
+std::unique_ptr<Detector> make_ort_detector(const std::string& onnx_path, const OrtOptions& opt);
+inline std::unique_ptr<Detector> make_ort_detector(const std::string& onnx_path, int threads) {
+  OrtOptions opt;
+  opt.threads = threads;
+  return make_ort_detector(onnx_path, opt);
+}
+// `ep` selects the ONNX Runtime execution provider (ignored by the TensorRT backend).
 std::unique_ptr<Detector> make_detector(const std::string& backend, const std::string& model_path,
-                                        int threads = 0);
+                                        int threads = 0, const std::string& ep = "cpu");
 
 }  // namespace rt3d

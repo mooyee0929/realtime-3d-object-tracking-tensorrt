@@ -1,6 +1,11 @@
-// ONNX Runtime backend (CPU execution provider) through the official C++ API.
+// ONNX Runtime backend through the official C++ API: CPU execution provider, or the CoreML EP
+// on Apple silicon (official onnxruntime-osx-arm64 release builds include it).
+#include <algorithm>
+#include <array>
 #include <chrono>
 #include <stdexcept>
+#include <string>
+#include <unordered_map>
 
 #include "onnxruntime_cxx_api.h"
 #include "rt3d/detector.hpp"
@@ -10,12 +15,27 @@ namespace rt3d {
 namespace {
 class OrtDetector final : public Detector {
  public:
-  OrtDetector(const std::string& path, int threads)
+  OrtDetector(const std::string& path, const OrtOptions& opt)
       : env_(ORT_LOGGING_LEVEL_WARNING, "rt3d"), mem_(Ort::MemoryInfo::CreateCpu(
                                                      OrtArenaAllocator, OrtMemTypeDefault)) {
     Ort::SessionOptions so;
-    if (threads > 0) so.SetIntraOpNumThreads(threads);
+    if (opt.threads > 0) so.SetIntraOpNumThreads(opt.threads);
     so.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
+    if (opt.ep == "cpu") {
+      name_ = "onnxruntime-cpu";
+    } else if (opt.ep == "coreml") {
+      const auto avail = Ort::GetAvailableProviders();
+      if (std::find(avail.begin(), avail.end(), "CoreMLExecutionProvider") == avail.end())
+        throw std::runtime_error("this ONNX Runtime build has no CoreML execution provider");
+      so.AppendExecutionProvider("CoreML", std::unordered_map<std::string, std::string>{
+                                               {"ModelFormat", opt.coreml_format},
+                                               {"MLComputeUnits", opt.coreml_units}});
+      name_ = "onnxruntime-coreml";
+    } else {
+      throw std::runtime_error("unknown ONNX Runtime execution provider: " + opt.ep +
+                               " (use cpu or coreml)");
+    }
+    if (opt.no_cpu_fallback) so.AddConfigEntry("session.disable_cpu_ep_fallback", "1");
     session_ = std::make_unique<Ort::Session>(env_, path.c_str(), so);
     const auto in_shape = session_->GetInputTypeInfo(0).GetTensorTypeAndShapeInfo().GetShape();
     if (in_shape.size() != 4) throw std::runtime_error("expected NCHW input");
@@ -52,19 +72,20 @@ class OrtDetector final : public Detector {
       times->compute_ms = times->total_ms;
     }
   }
-  std::string name() const override { return "onnxruntime-cpu"; }
+  std::string name() const override { return name_; }
 
  private:
   Ort::Env env_;
   Ort::MemoryInfo mem_;
   std::unique_ptr<Ort::Session> session_;
+  std::string name_;
   std::string in_name_;
   std::array<std::string, 2> out_names_;
 };
 }  // namespace
 
-std::unique_ptr<Detector> make_ort_detector(const std::string& path, int threads) {
-  return std::make_unique<OrtDetector>(path, threads);
+std::unique_ptr<Detector> make_ort_detector(const std::string& path, const OrtOptions& opt) {
+  return std::make_unique<OrtDetector>(path, opt);
 }
 
 }  // namespace rt3d
