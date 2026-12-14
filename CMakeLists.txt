@@ -80,23 +80,30 @@ if(RT3D_WITH_TRT)
 endif()
 
 if(RT3D_WITH_ORT)
-  # ORT_LIB: libonnxruntime.so.<ver> (e.g. from the onnxruntime-gpu wheel's capi/ folder).
-  # Headers of the same release are vendored in third_party/onnxruntime (MIT).
-  set(ORT_LIB "" CACHE FILEPATH "Path to libonnxruntime.so")
+  # ORT_LIB: libonnxruntime.so.<ver> (from the onnxruntime(-gpu) wheel's capi/ folder or the
+  # lib/ folder of an official release tarball), or libonnxruntime.<ver>.dylib on macOS (the
+  # onnxruntime-osx-arm64 release, which includes the CoreML EP). Headers of the same release
+  # (1.32) are vendored in third_party/onnxruntime (MIT).
+  set(ORT_LIB "" CACHE FILEPATH "Path to libonnxruntime.so / .dylib")
   if(NOT EXISTS "${ORT_LIB}")
-    message(FATAL_ERROR "Set ORT_LIB to libonnxruntime.so (see README)")
+    message(FATAL_ERROR "Set ORT_LIB to libonnxruntime.so or .dylib (see README)")
   endif()
-  # The wheel ships only the versioned file; give the loader its SONAME next to the binaries.
-  set(ORT_LINK_DIR ${CMAKE_BINARY_DIR}/ort_lib)
-  file(MAKE_DIRECTORY ${ORT_LINK_DIR})
-  file(CREATE_LINK ${ORT_LIB} ${ORT_LINK_DIR}/libonnxruntime.so.1 SYMBOLIC)
-  file(CREATE_LINK ${ORT_LIB} ${ORT_LINK_DIR}/libonnxruntime.so SYMBOLIC)
   target_sources(rt3d_detect PRIVATE cpp/src/ort_detector.cpp)
   target_include_directories(rt3d_detect PUBLIC third_party/onnxruntime)
-  target_link_directories(rt3d_detect PUBLIC ${ORT_LINK_DIR})
-  target_link_libraries(rt3d_detect PUBLIC onnxruntime)
+  if(APPLE)
+    # The dylib's install name is @rpath/...; CMake puts its directory in the build RPATH.
+    target_link_libraries(rt3d_detect PUBLIC ${ORT_LIB})
+  else()
+    # The wheel ships only the versioned file; give the loader its SONAME next to the binaries.
+    set(ORT_LINK_DIR ${CMAKE_BINARY_DIR}/ort_lib)
+    file(MAKE_DIRECTORY ${ORT_LINK_DIR})
+    file(CREATE_LINK ${ORT_LIB} ${ORT_LINK_DIR}/libonnxruntime.so.1 SYMBOLIC)
+    file(CREATE_LINK ${ORT_LIB} ${ORT_LINK_DIR}/libonnxruntime.so SYMBOLIC)
+    target_link_directories(rt3d_detect PUBLIC ${ORT_LINK_DIR})
+    target_link_libraries(rt3d_detect PUBLIC onnxruntime)
+    set(CMAKE_BUILD_RPATH ${ORT_LINK_DIR})
+  endif()
   target_compile_definitions(rt3d_detect PUBLIC RT3D_WITH_ORT)
-  set(CMAKE_BUILD_RPATH ${ORT_LINK_DIR})
 endif()
 
 add_executable(bench_detector cpp/apps/bench_detector.cpp)
@@ -104,6 +111,11 @@ target_link_libraries(bench_detector PRIVATE rt3d_detect)
 add_executable(track cpp/apps/track.cpp)
 target_link_libraries(track PRIVATE rt3d_detect)
 set_target_properties(bench_detector track PROPERTIES CXX_STANDARD 20)
+if(RT3D_WITH_ORT)
+  # CPU EP vs another EP (CoreML) on the same ONNX model, see cpp/apps/ort_ep_parity.cpp.
+  add_executable(ort_ep_parity cpp/apps/ort_ep_parity.cpp)
+  target_link_libraries(ort_ep_parity PRIVATE rt3d_detect)
+endif()
 
 if(RT3D_BUILD_TESTS)
   include(FetchContent)

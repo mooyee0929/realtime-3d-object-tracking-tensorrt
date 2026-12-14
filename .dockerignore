@@ -1,0 +1,11 @@
+.git/
+data/
+engines/
+build*/
+results/raw/
+results/logs/
+**/__pycache__/
+*.egg-info/
+.pytest_cache/
+*.onnx
+*.engine

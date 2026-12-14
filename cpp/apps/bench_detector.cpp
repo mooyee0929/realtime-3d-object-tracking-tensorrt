@@ -5,6 +5,7 @@
 //       --list data/coco/eval_files.txt --image-dir data/coco/val2017 \
 //       [--dump-dir results/raw/trt_fp16] [--warmup 50] [--iters 500] \
 //       [--json results/latency/v100_trt_fp16.json] [--label "V100 / TRT FP16"] [--threads N]
+//       [--ep cpu|coreml]   (ONNX Runtime execution provider, --backend onnx)
 //
 // --device-preprocess: TensorRT fast path (uint8 upload + CUDA resize kernel, see
 // Detector::infer_image); --cuda-graph also replays the whole frame as one CUDA graph.
@@ -83,7 +84,7 @@ void write_floats(const std::string& path, const float* a, size_t n, const float
 }  // namespace
 
 int main(int argc, char** argv) {
-  std::string backend = "trt", model, list, image_dir, dump_dir, json, label;
+  std::string backend = "trt", model, list, image_dir, dump_dir, json, label, ep = "cpu";
   int warmup = 50, iters = 500, threads = 0, max_images = -1, latency_images = 50;
   float score_thr = 0.3f;
   bool device_pre = false, cuda_graph = false;
@@ -96,6 +97,7 @@ int main(int argc, char** argv) {
     const std::string a = argv[i];
     if (a == "--backend") backend = next();
     else if (a == "--model") model = next();
+    else if (a == "--ep") ep = next();
     else if (a == "--list") list = next();
     else if (a == "--image-dir") image_dir = next();
     else if (a == "--dump-dir") dump_dir = next();
@@ -129,7 +131,7 @@ int main(int argc, char** argv) {
 
   try {
     const double rss0 = rss_mb();
-    auto det = make_detector(backend, model, threads);
+    auto det = make_detector(backend, model, threads, ep);
     const double rss1 = rss_mb();
     if (device_pre && !det->has_device_preprocess())
       throw std::runtime_error(det->name() + " has no device preprocessing");
@@ -202,7 +204,7 @@ int main(int argc, char** argv) {
       if (tp_workers > 0) {
         std::vector<std::unique_ptr<Detector>> dets;
         for (int w = 0; w < tp_workers; ++w) {
-          dets.push_back(make_detector(backend, model, threads));
+          dets.push_back(make_detector(backend, model, threads, ep));
           dets.back()->set_device_options(dopt);
         }
         std::atomic<int> next{0};
